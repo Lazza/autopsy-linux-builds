@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Replace zip Sleuth Kit jars with source-built jars; ensure JNI path;
-# on arm64 replace OpenJFX linux jars with linux-aarch64.
+# on arm64 install aarch64 OpenJFX natives under Autopsy ea2-linux jar names.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,8 +49,13 @@ if [[ -f "${EXT_DIR}/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" ]]; then
   check_jar_class_major "${EXT_DIR}/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" "52,61,65"
 fi
 
-# OpenJFX: zip ships linux (x86_64) classifiers. On arm64, replace with aarch64.
+# OpenJFX: the official ZIP ships Autopsy/Ivy names with '+' stripped from the
+# Maven revision (17.0.14-ea+2 -> 17.0.14-ea2). CoreLibs Class-Path loads
+# javafx-<module>-17.0.14-ea2-linux.jar. On arm64, put aarch64 natives in
+# those same filenames. Do not leave the x86-64 ea2-linux jars, and do not
+# install unused Maven ea+2 names that Autopsy never opens.
 JFX_CLASSIFIER="$(openjfx_classifier "${ARCH}")"
+OPENJFX_AUTOPSY_VERSION="${OPENJFX_ARTIFACT_VERSION//+/}"
 CACHE="${BUILD_ROOT}/cache"
 mkdir -p "${CACHE}"
 
@@ -65,41 +70,63 @@ download() {
   mv "${out}.partial" "${out}"
 }
 
+# Inspect the graphics jar Autopsy actually loads. Fail if libglass.so is
+# missing or is not built for ARCH.
+check_classpath_libglass() {
+  local jar="$1"
+  local tmp so_file so_out
+  if [[ ! -f "${jar}" ]]; then
+    echo "ERROR: Autopsy classpath jar missing: ${jar}" >&2
+    exit 1
+  fi
+  tmp="$(mktemp -d)"
+  unzip -qo "${jar}" -d "${tmp}" "libglass.so" 2>/dev/null \
+    || unzip -qo "${jar}" -d "${tmp}" "**/libglass.so" 2>/dev/null \
+    || true
+  so_file="$(find "${tmp}" -name "libglass.so" -print -quit 2>/dev/null || true)"
+  if [[ -z "${so_file}" ]]; then
+    echo "ERROR: ${jar} has no libglass.so" >&2
+    unzip -l "${jar}" | sed -n '1,40p' >&2 || true
+    rm -rf "${tmp}"
+    exit 1
+  fi
+  so_out="$(file "${so_file}")"
+  echo "${so_out}"
+  if ! elf_matches_arch "${so_out}" "${ARCH}"; then
+    echo "ERROR: ${jar} libglass.so does not match ARCH=${ARCH}" >&2
+    echo "${so_out}" >&2
+    rm -rf "${tmp}"
+    exit 1
+  fi
+  rm -rf "${tmp}"
+  log "Classpath $(basename "${jar}") libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
+}
+
+JFX_MODULES=(base controls fxml graphics media swing web)
 if [[ "${ARCH}" == "arm64" ]]; then
-  log "Replacing OpenJFX linux jars with ${JFX_CLASSIFIER}"
-  JFX_MODULES=(base controls fxml graphics media swing web)
+  log "Installing aarch64 OpenJFX natives as ${OPENJFX_AUTOPSY_VERSION}-linux jars"
   MAVEN_BASE="https://repo1.maven.org/maven2/org/openjfx"
   for mod in "${JFX_MODULES[@]}"; do
     native="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
     native_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${native}"
+    dest="${EXT_DIR}/javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}-linux.jar"
     download "${native_url}" "${CACHE}/${native}"
-    # Drop wrong-arch classifier from the zip; keep plain jars.
-    rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux.jar"
-    cp -f "${CACHE}/${native}" "${EXT_DIR}/${native}"
-  done
-
-  # Spot-check libglass.so arch
-  GRAPHICS_NATIVE="${CACHE}/javafx-graphics-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
-  TMP_SO="$(mktemp -d)"
-  unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
-    || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "**/libglass.so" 2>/dev/null \
-    || true
-  SO_FILE="$(find "${TMP_SO}" -name "libglass.so" -print -quit 2>/dev/null || true)"
-  if [[ -n "${SO_FILE}" ]]; then
-    SO_FILE_OUT="$(file "${SO_FILE}")"
-    echo "${SO_FILE_OUT}"
-    if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
-      echo "ERROR: OpenJFX libglass.so does not match ARCH=${ARCH}" >&2
-      echo "${SO_FILE_OUT}" >&2
-      rm -rf "${TMP_SO}"
+    # Replace the ZIP's x86-64 classpath jar. Drop unused Maven-named copies.
+    rm -f "${dest}" \
+      "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux.jar" \
+      "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar" \
+      "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}.jar"
+    cp -f "${CACHE}/${native}" "${dest}"
+    if [[ ! -f "${dest}" ]]; then
+      echo "ERROR: failed to install ${dest}" >&2
       exit 1
     fi
-    log "OpenJFX libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
-  fi
-  rm -rf "${TMP_SO}"
+  done
 else
   log "amd64: keeping zip OpenJFX linux classifier jars"
 fi
+
+check_classpath_libglass "${EXT_DIR}/javafx-graphics-${OPENJFX_AUTOPSY_VERSION}-linux.jar"
 
 # Drop Windows/mac OpenJFX classifier jars regardless of arch.
 rm -f "${EXT_DIR}"/javafx-*-win.jar "${EXT_DIR}"/javafx-*-mac.jar \

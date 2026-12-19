@@ -6,8 +6,9 @@ On-demand GitHub Actions workflows that build **Autopsy AppImages** for
 ## Approach
 
 Compile **Sleuth Kit** from source, download the **official Autopsy ZIP**, swap
-in the source-built JNI jars (and OpenJFX `linux-aarch64` on arm64), strip
-Windows-only payload, and bundle **Temurin OpenJDK 21**.
+in the source-built JNI jars, and on arm64 install aarch64 OpenJFX natives
+under the `javafx-*-17.0.14-ea2-linux.jar` names Autopsy loads. Then strip
+Windows-only payload and bundle **Temurin OpenJDK 21**.
 
 | Artifact | Architecture |
 |----------|--------------|
@@ -21,7 +22,7 @@ Pinned in [`config/versions.env`](config/versions.env):
 - Autopsy **4.23.1** (official ZIP)
 - Sleuth Kit **4.15.0** (source-built)
 - OpenJDK **21** (Temurin)
-- OpenJFX **17.0.14-ea+2** (from ZIP; aarch64 classifiers fetched for arm64)
+- OpenJFX **17.0.14-ea+2** (from ZIP; arm64 aarch64 natives installed as `ea2-linux` jars)
 
 ## How to build (GitHub Actions)
 
@@ -68,6 +69,7 @@ Scripts must not use `sudo` (container runs as root).
 
 - Sleuth Kit Java bindings are compiled with JDK 21 (class major **65**).
 - Autopsy itself is **not** recompiled; modules in the ZIP are Java 17 and run on 21.
+- AppRun sets `SOLR_LOGS_DIR` and `SOLR_PID_DIR` under the user cache so Solr can start from a read-only AppImage.
 - Each AppImage carries `usr/share/licenses/*.md` with the component name,
   version, SPDX license identifier, and a clickable upstream URL.
 
