@@ -1,5 +1,6 @@
 [Desktop Entry]
-Name=Autopsy @AUTOPSY_VERSION@
+Name=Autopsy
+StartupWMClass=Autopsy @AUTOPSY_VERSION@
 GenericName=Digital Forensics Platform
 Comment=Open-source digital forensics platform (Autopsy @AUTOPSY_VERSION@)
 Exec=autopsy

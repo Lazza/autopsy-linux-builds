@@ -233,6 +233,35 @@ if [[ -f "${CONF}" ]]; then
   fi
   echo 'jdkhome=jre' >> "${CONF}"
   log "Set jdkhome=jre in autopsy.conf"
+
+  # NetBeans rewrites the X11 WM_CLASS to the branded title, but Java 17
+  # blocks that reflection unless sun.awt.X11 is opened. The launcher
+  # passes default_options -J flags through to the JVM.
+  X11_OPEN='-J--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED'
+  if grep -qF -- "${X11_OPEN}" "${CONF}"; then
+    log "autopsy.conf already opens java.desktop/sun.awt.X11"
+  elif grep -qE '^default_options="' "${CONF}"; then
+    python3 - "${CONF}" "${X11_OPEN}" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+flag = sys.argv[2]
+text = path.read_text()
+lines = text.splitlines(keepends=True)
+changed = False
+for i, line in enumerate(lines):
+    if line.startswith("default_options=\"") and line.rstrip("\n").endswith("\""):
+        body = line.rstrip("\n")
+        lines[i] = body[:-1] + " " + flag + "\"\n"
+        changed = True
+        break
+if not changed:
+    raise SystemExit("default_options line was not updated")
+path.write_text("".join(lines))
+PY
+    log "Opened java.desktop/sun.awt.X11 in autopsy.conf default_options"
+  else
+    echo "WARNING: ${CONF} has no default_options line; WM_CLASS rewrite flag not added" >&2
+  fi
 else
   echo "WARNING: ${CONF} not found" >&2
 fi
