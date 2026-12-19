@@ -11,8 +11,8 @@ on:
         description: "Override Sleuth Kit version (blank = config/versions.env)"
         required: false
         default: ""
-  # Intentionally workflow_dispatch-only. Push/PR auto-triggers burned duplicate
-  # matrix minutes; re-dispatch from Zelda when the agent token lacks actions:write.
+  # workflow_dispatch only. Agent tokens lack actions:write; re-dispatch from Zelda.
+  # Do not add push or pull_request triggers (they spawn duplicate matrices).
 
 permissions:
   contents: read
