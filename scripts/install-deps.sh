@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 # Install Ubuntu 22.04 build and packaging dependencies.
 # Intended to run as root inside container: ubuntu:22.04 (no sudo).
+#
+# What we install and why (keep this list lean):
+# - Toolchain / fetch: build-essential, autotools, git, curl, wget, zip, patch, python3
+# - Java 17 + Ant: compile Autopsy and Sleuth Kit Java (class major 61); ant-optional
+#   for Ant junit task; ca-certificates-java for /etc/ssl/certs/java/cacerts
+# - Sleuth Kit / Autopsy native forensic libs (matches autopsy install_prereqs_ubuntu.sh):
+#   libewf-dev (jammy 20140807 = legacy API Autopsy expects), libafflib-dev,
+#   libvhdi-dev, libvmdk-dev, libvslvm-dev, libheif-dev, libde265-dev, libpq-dev,
+#   zlib1g-dev, libsqlite3-dev, testdisk (photorec)
+# - libbfio-dev: common libyal I/O layer pulled by ewf/vhdi/vmdk/vslvm; explicit so
+#   the AppImage can ship matching .so files
+# - AppImage packaging: file, binutils (glibc audit), libfuse2, squashfs-tools,
+#   desktop-file-utils, librsvg2-bin
+#
+# Intentionally NOT installed for the AppImage *build*:
+# - X11 / GTK / Mesa / ALSA stacks (Flatpak ships a GUI runtime; we do not)
+# - Full GStreamer plugin sets (Autopsy media viewing is a host/runtime concern;
+#   not required to compile or package a headless-capable AppImage)
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -39,32 +57,7 @@ apt-get install -y --no-install-recommends \
   libpq-dev \
   zlib1g-dev \
   libsqlite3-dev \
-  libssl-dev \
-  libxml2-dev \
   testdisk \
-  libgstreamer1.0-0 \
-  libgstreamer1.0-dev \
-  gstreamer1.0-plugins-base \
-  gstreamer1.0-plugins-good \
-  gstreamer1.0-plugins-bad \
-  gstreamer1.0-plugins-ugly \
-  gstreamer1.0-libav \
-  gstreamer1.0-tools \
-  gstreamer1.0-x \
-  gstreamer1.0-alsa \
-  gstreamer1.0-gl \
-  gstreamer1.0-gtk3 \
-  gstreamer1.0-pulseaudio \
-  libgtk-3-0 \
-  libx11-6 \
-  libxext6 \
-  libxi6 \
-  libxrender1 \
-  libxtst6 \
-  libxxf86vm1 \
-  libgl1 \
-  libgl1-mesa-glx \
-  libasound2 \
   libfuse2 \
   desktop-file-utils \
   librsvg2-bin \
