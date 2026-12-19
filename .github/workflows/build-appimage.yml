@@ -11,18 +11,8 @@ on:
         description: "Override Sleuth Kit version (blank = config/versions.env)"
         required: false
         default: ""
-  # Agent token cannot workflow_dispatch (403). Push on the feature branch starts CI.
-  # Do not enable pull_request (duplicates the matrix). Prefer workflow_dispatch from Zelda when available.
-  push:
-    branches:
-      - "cursor/**"
-    paths:
-      - "scripts/**"
-      - "config/**"
-      - "appimage/**"
-      - "patches/**"
-      - "licenses/**"
-      - ".github/workflows/build-appimage.yml"
+  # workflow_dispatch only. Agent tokens lack actions:write; re-dispatch from Zelda.
+  # Do not add push or pull_request triggers (they spawn duplicate matrices).
 
 permissions:
   contents: read
