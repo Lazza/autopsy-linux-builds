@@ -158,15 +158,37 @@ if command -v perl >/dev/null; then
 fi
 
 # Point autopsy.conf at the bundled JDK; Solr uses the same home.
+# NetBeans rewrites the X11 WM_CLASS only when java.desktop/sun.awt.X11 is
+# opened. The official ZIP default_options omit that flag, so the main window
+# otherwise stays java-lang-Thread. bin/autopsy passes default_options to
+# nbexec, and nbexec forwards every -J option to the JVM.
 CONF="${APPDIR}/etc/autopsy.conf"
+WM_OPEN_FLAG='-J--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED'
 if [[ -f "${CONF}" ]]; then
   if grep -qE '^\s*#?\s*jdkhome=' "${CONF}"; then
     sed -i -E '/^\s*#?\s*jdkhome=/d' "${CONF}"
   fi
   echo 'jdkhome=jre' >> "${CONF}"
   log "Set jdkhome=jre in autopsy.conf"
+
+  if ! grep -qE '^default_options="' "${CONF}"; then
+    echo "ERROR: ${CONF} has no default_options line for the Autopsy launcher" >&2
+    exit 1
+  fi
+  if grep -qF -- "${WM_OPEN_FLAG}" "${CONF}"; then
+    log "autopsy.conf already opens java.desktop/sun.awt.X11"
+  else
+    # Append inside the quoted default_options value the launcher reads.
+    sed -i -E '/^default_options="/ s|"$| '"${WM_OPEN_FLAG}"'"|' "${CONF}"
+    if ! grep -qF -- "${WM_OPEN_FLAG}" "${CONF}"; then
+      echo "ERROR: failed to add ${WM_OPEN_FLAG} to ${CONF}" >&2
+      exit 1
+    fi
+    log "Added ${WM_OPEN_FLAG} to autopsy.conf default_options"
+  fi
 else
-  echo "WARNING: ${CONF} not found" >&2
+  echo "ERROR: ${CONF} not found" >&2
+  exit 1
 fi
 
 # Solr env file / bin scripts often honor SOLR_JAVA_HOME (set in AppRun too).
