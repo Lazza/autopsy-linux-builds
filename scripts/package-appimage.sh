@@ -81,37 +81,17 @@ fi
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 
-# Ship one small markdown file per bundled component: name, version, lookup URL.
-# Versions come from config/versions.env (including workflow overrides).
-write_component_license() {
-  local file="$1"
-  local name="$2"
-  local version="$3"
-  local url="$4"
-  cat > "${APPDIR}/usr/share/licenses/${file}" <<EOF
-# ${name}
-
-- Component: ${name}
-- Version: ${version}
-- URL: ${url}
-EOF
-}
-
-OPENJDK_DISPLAY_VERSION="${OPENJDK_FULL_VERSION/_/+}"
-
+# Ship the same component markdown files kept in the repository.
 mkdir -p "${APPDIR}/usr/share/licenses"
 # Drop any leftover license-text trees from older packaging layouts.
 find "${APPDIR}/usr/share/licenses" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a "${REPO_ROOT}/licenses/"*.md "${APPDIR}/usr/share/licenses/"
 
-write_component_license Autopsy.md "Autopsy" "${AUTOPSY_VERSION}" "https://github.com/sleuthkit/autopsy"
-write_component_license SleuthKit.md "Sleuth Kit" "${SLEUTHKIT_VERSION}" "https://github.com/sleuthkit/sleuthkit"
-write_component_license OpenJDK.md "OpenJDK" "${OPENJDK_DISPLAY_VERSION}" "https://github.com/adoptium/temurin17-binaries"
-write_component_license OpenJFX.md "OpenJFX" "${OPENJFX_VERSION}" "https://github.com/openjdk/jfx"
-write_component_license Solr.md "Apache Solr" "${SOLR_VERSION}" "https://solr.apache.org"
-write_component_license Tika.md "Apache Tika" "${TIKA_VERSION}" "https://tika.apache.org"
-write_component_license NetBeans.md "Apache NetBeans" "${NETBEANS_VERSION}" "https://netbeans.apache.org"
-write_component_license Testdisk.md "Testdisk" "${TESTDISK_VERSION}" "https://www.cgsecurity.org/wiki/TestDisk"
-write_component_license Perl.md "Perl" "${PERL_VERSION}" "https://www.perl.org"
+# Workflow version overrides still need the copied notes to match config.
+sed -i "s/^- Version: .*/- Version: ${AUTOPSY_VERSION}/" \
+  "${APPDIR}/usr/share/licenses/Autopsy.md"
+sed -i "s/^- Version: .*/- Version: ${SLEUTHKIT_VERSION}/" \
+  "${APPDIR}/usr/share/licenses/SleuthKit.md"
 
 
 OUT_NAME="Autopsy-${AUTOPSY_VERSION}-${ARCH}.AppImage"

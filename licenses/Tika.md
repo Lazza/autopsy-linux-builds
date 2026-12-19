@@ -2,4 +2,5 @@
 
 - Component: Apache Tika
 - Version: 3.0.0
-- URL: https://tika.apache.org
+- License: Apache-2.0
+- URL: [https://tika.apache.org](https://tika.apache.org)

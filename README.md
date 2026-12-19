@@ -73,7 +73,7 @@ Scripts must not use `sudo` (container runs as root).
   `NATIVELIBS/aarch64/linux/`; `build-sleuthkit.sh` patches that for arm64.
 - Each AppImage ships one markdown file per bundled component under
   `usr/share/licenses/`. Each file lists the component name, the version
-  used, and a lookup URL.
+  used, the SPDX license identifier, and a clickable lookup URL.
 
 ## License
 

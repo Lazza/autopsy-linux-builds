@@ -2,4 +2,5 @@
 
 - Component: Apache NetBeans
 - Version: 15
-- URL: https://netbeans.apache.org
+- License: Apache-2.0
+- URL: [https://netbeans.apache.org](https://netbeans.apache.org)
