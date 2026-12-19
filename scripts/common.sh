@@ -51,12 +51,33 @@ appimagetool_arch() {
   esac
 }
 
-# ELF machine name expected for shipped natives
+# ELF machine name expected for shipped natives (human label for logs).
 elf_machine() {
   case "${1}" in
     amd64) echo "x86-64" ;;
     arm64) echo "AArch64" ;;
     *) echo "unknown" >&2; return 1 ;;
+  esac
+}
+
+# Return 0 if `file` output for an ELF matches ARCH.
+# `file` prints "ARM aarch64" / "x86-64"; do not require exact "AArch64".
+elf_matches_arch() {
+  local file_out="$1"
+  local arch="$2"
+  local lower
+  lower="$(printf '%s' "${file_out}" | tr '[:upper:]' '[:lower:]')"
+  case "${arch}" in
+    amd64)
+      [[ "${lower}" == *"x86-64"* || "${lower}" == *"x86_64"* ]]
+      ;;
+    arm64)
+      # Match "aarch64", "arm aarch64", "arm64" (case-insensitive).
+      [[ "${lower}" == *"aarch64"* || "${lower}" == *"arm64"* ]]
+      ;;
+    *)
+      return 1
+      ;;
   esac
 }
 

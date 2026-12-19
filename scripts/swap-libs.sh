@@ -86,14 +86,15 @@ if [[ "${ARCH}" == "arm64" ]]; then
     || true
   SO_FILE="$(find "${TMP_SO}" -name "libglass.so" | head -1 || true)"
   if [[ -n "${SO_FILE}" ]]; then
-    expected="$(elf_machine "${ARCH}")"
-    if ! file "${SO_FILE}" | grep -q "${expected}"; then
-      echo "ERROR: OpenJFX libglass.so is not ${expected}" >&2
-      file "${SO_FILE}"
+    SO_FILE_OUT="$(file "${SO_FILE}")"
+    echo "${SO_FILE_OUT}"
+    if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
+      echo "ERROR: OpenJFX libglass.so does not match ARCH=${ARCH}" >&2
+      echo "${SO_FILE_OUT}" >&2
       rm -rf "${TMP_SO}"
       exit 1
     fi
-    log "OpenJFX libglass.so matches ${expected}"
+    log "OpenJFX libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
   fi
   rm -rf "${TMP_SO}"
 else
