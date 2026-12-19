@@ -30,13 +30,14 @@ mkdir -p "${DIST_PARENT}"
 unzip -q "${ZIP_PATH}" -d "${DIST_PARENT}"
 
 # Official zip usually unpacks to autopsy-<version>/ (sometimes nested).
+# ZIP entries often lack Unix execute bits (bin/autopsy is rw-r--r--).
 DIST_DIR=""
 for candidate in \
   "${DIST_PARENT}/autopsy-${AUTOPSY_VERSION}" \
   "${DIST_PARENT}/autopsy" \
   "${DIST_PARENT}"/*
 do
-  if [[ -d "${candidate}" && -x "${candidate}/bin/autopsy" ]]; then
+  if [[ -d "${candidate}" && -f "${candidate}/bin/autopsy" ]]; then
     DIST_DIR="${candidate}"
     break
   fi
@@ -52,9 +53,38 @@ if [[ -z "${DIST_DIR}" || ! -d "${DIST_DIR}" ]]; then
   exit 1
 fi
 
-if [[ ! -x "${DIST_DIR}/bin/autopsy" ]]; then
-  echo "ERROR: ${DIST_DIR}/bin/autopsy missing or not executable" >&2
+if [[ ! -f "${DIST_DIR}/bin/autopsy" ]]; then
+  echo "ERROR: ${DIST_DIR}/bin/autopsy missing after unpack" >&2
   ls -la "${DIST_DIR}/bin" || true
+  exit 1
+fi
+
+# Official ZIP ships Unix launchers without +x; restore execute bits before use.
+log "Restoring execute bits on Unix launchers (ZIP omits +x)"
+shopt -s nullglob
+for f in "${DIST_DIR}/bin/"*; do
+  [[ -f "${f}" ]] || continue
+  case "${f}" in
+    *.exe|*.bat|*.cmd|*.dll) continue ;;
+  esac
+  chmod a+x "${f}" || true
+done
+# Solr unix bins that Autopsy expects executable
+if [[ -d "${DIST_DIR}/autopsy/solr/bin" ]]; then
+  for f in "${DIST_DIR}/autopsy/solr/bin/"*; do
+    [[ -f "${f}" ]] || continue
+    case "${f}" in
+      *.exe|*.bat|*.cmd|*.dll) continue ;;
+    esac
+    chmod a+x "${f}" || true
+  done
+fi
+shopt -u nullglob
+
+
+if [[ ! -x "${DIST_DIR}/bin/autopsy" ]]; then
+  echo "ERROR: ${DIST_DIR}/bin/autopsy still not executable after chmod" >&2
+  ls -la "${DIST_DIR}/bin/autopsy" || true
   exit 1
 fi
 
