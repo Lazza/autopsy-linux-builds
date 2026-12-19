@@ -95,14 +95,37 @@ fi
 rm -rf "${TMP_SO}"
 
 # --- Bundle forensic / runtime shared libraries needed by libtsk_jni ---
+# Avoid `cmd | head` / `ldconfig | awk; exit` under `set -o pipefail`: early close
+# yields SIGPIPE (exit 141) and aborts the whole build mid-list.
+find_one() {
+  # Usage: find_one NAME DIR...
+  local name="$1"
+  shift
+  find "$@" -name "${name}" -print -quit 1 2>/dev/null || true
+}
+
 bundle_lib() {
   local libname="$1"
-  local resolved
-  resolved="$(ldconfig -p 2>/dev/null | awk -v n="${libname}" '$1 == n {print $NF; exit}')"
+  local resolved=""
+  local dir arch
+  arch="$(dpkg --print-architecture 2>/dev/null || true)"
+  for dir in \
+    /usr/local/lib \
+    /usr/lib \
+    /lib \
+    ${arch:+/usr/lib/${arch}} \
+    ${arch:+/lib/${arch}} \
+    /usr/lib/aarch64-linux-gnu \
+    /usr/lib/x86_64-linux-gnu
+  do
+    [[ -n "${dir}" && -e "${dir}/${libname}" ]] || continue
+    resolved="${dir}/${libname}"
+    break
+  done
   if [[ -z "${resolved}" ]]; then
-    resolved="$(find /usr/lib /lib /usr/local/lib -name "${libname}" 2>/dev/null | head -1 || true)"
+    resolved="$(find_one "${libname}" /usr/local/lib /usr/lib /lib)"
   fi
-  if [[ -n "${resolved}" && -f "${resolved}" ]]; then
+  if [[ -n "${resolved}" && -e "${resolved}" ]]; then
     cp -aL "${resolved}" "${APPDIR}/usr/lib/"
     log "Bundled ${libname} -> $(basename "${resolved}")"
   else
@@ -138,25 +161,36 @@ do
   bundle_lib "${lib}"
 done
 
-# Recursively gather NEEDED deps for libtsk_jni (from the jar or system).
-JNI_SO="$(find /usr/local -name "libtsk_jni.so*" 2>/dev/null | head -1 || true)"
-if [[ -z "${JNI_SO}" ]]; then
-  JNI_SO="$(find "${BUILD_ROOT}/src/sleuthkit" -path "*/.libs/libtsk_jni.so" 2>/dev/null | head -1 || true)"
+# Also copy any soname variants present under /usr/local/lib (covers libtsk.so.0*
+# when only the real file + linker name were installed).
+shopt -s nullglob
+for so in /usr/local/lib/libtsk.so* /usr/local/lib/libtsk_jni.so*; do
+  cp -aL "${so}" "${APPDIR}/usr/lib/" 2>/dev/null || true
+done
+shopt -u nullglob
+
+# Recursively gather NEEDED deps for libtsk_jni (installed copy; src tree may be pruned).
+JNI_SO="$(find_one 'libtsk_jni.so*' /usr/local)"
+if [[ -z "${JNI_SO}" && -d "${BUILD_ROOT}/src/sleuthkit" ]]; then
+  JNI_SO="$(find "${BUILD_ROOT}/src/sleuthkit" -path '*/.libs/libtsk_jni.so' -print -quit 1 2>/dev/null || true)"
 fi
 if [[ -n "${JNI_SO}" ]]; then
   cp -aL "${JNI_SO}" "${APPDIR}/usr/lib/libtsk_jni.so"
   log "Bundled libtsk_jni.so from ${JNI_SO}"
   if command -v ldd >/dev/null; then
-    while read -r dep; do
+    # Disable pipefail for ldd|awk: awk may exit before ldd finishes.
+    set +o pipefail
+    mapfile -t _jni_deps < <(ldd "${JNI_SO}" | awk '/=>/ {print $3}')
+    set -o pipefail
+    for dep in "${_jni_deps[@]}"; do
       [[ -z "${dep}" || "${dep}" == *"not found"* ]] && continue
-      # Skip glibc and other base libs that must come from the host.
       case "$(basename "${dep}")" in
         libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*|linux-vdso.so.*)
           continue
           ;;
       esac
       cp -aL "${dep}" "${APPDIR}/usr/lib/" 2>/dev/null || true
-    done < <(ldd "${JNI_SO}" | awk '/=>/ {print $3} /^[^ ]/ && /=>/ {print $3}')
+    done
   fi
 fi
 
