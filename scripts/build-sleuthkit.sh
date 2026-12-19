@@ -115,12 +115,18 @@ if [[ ! -f Makefile ]]; then
   ./configure --prefix=/usr/local --enable-java
 fi
 
-log "Building Sleuth Kit natives"
-make -j"$(nproc)"
-make install
+# Build libtsk + JNI only. Top-level `make` also enters case-uco/java and runs
+# the NetBeans default target (tests), which needs Ant's junit task and is
+# unnecessary for the AppImage. Build case-uco separately with `ant jar`.
+log "Building Sleuth Kit natives (tsk + bindings/java JNI)"
+make -j"$(nproc)" -C tsk
+make -j"$(nproc)" -C bindings/java
+make install -C tsk
+# Install JNI lib if the bindings Makefile provides install
+make install -C bindings/java 2>/dev/null || true
 ldconfig || true
 
-log "Building Sleuth Kit Java bindings"
+log "Building Sleuth Kit Java bindings jar"
 (
   cd bindings/java
   ant -q clean dist
@@ -147,14 +153,12 @@ log "Found ${jni_path} inside ${SK_JAR}"
 
 check_jar_class_major "${SK_JAR}" 61
 
-log "Building Sleuth Kit case-uco Java module"
+log "Building Sleuth Kit case-uco Java module (jar only; skip tests)"
 (
   cd case-uco/java
-  ant -q clean jar || ant -q clean
-  # NetBeans projects may use "default" or "jar"
-  if ! ant -q jar; then
-    ant -q
-  fi
+  # NetBeans "default" runs tests and needs Ant junit; we only need the jar.
+  ant -q clean
+  ant -q jar
 )
 
 CASEUCO_JAR=""

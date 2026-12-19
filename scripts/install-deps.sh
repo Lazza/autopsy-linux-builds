@@ -23,6 +23,8 @@ apt-get install -y --no-install-recommends \
   libtool \
   pkg-config \
   ant \
+  ant-optional \
+  junit4 \
   openjdk-17-jdk \
   openjdk-17-jre \
   libafflib-dev \

@@ -11,28 +11,8 @@ on:
         description: "Override Sleuth Kit version (blank = config/versions.env)"
         required: false
         default: ""
-  # Agent tokens often cannot call workflow_dispatch (403). Push/PR starts CI.
-  push:
-    branches:
-      - main
-      - "cursor/**"
-    paths:
-      - "scripts/**"
-      - "config/**"
-      - "appimage/**"
-      - "patches/**"
-      - "licenses/**"
-      - ".github/workflows/build-appimage.yml"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "scripts/**"
-      - "config/**"
-      - "appimage/**"
-      - "patches/**"
-      - "licenses/**"
-      - ".github/workflows/build-appimage.yml"
+  # Intentionally workflow_dispatch-only. Push/PR auto-triggers burned duplicate
+  # matrix minutes; re-dispatch from Zelda when the agent token lacks actions:write.
 
 permissions:
   contents: read
