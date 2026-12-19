@@ -80,14 +80,14 @@ unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
   || true
 SO_FILE="$(find "${TMP_SO}" -name "libglass.so" | head -1 || true)"
 if [[ -n "${SO_FILE}" ]]; then
-  file "${SO_FILE}"
-  expected="$(elf_machine "${ARCH}")"
-  if ! file "${SO_FILE}" | grep -q "${expected}"; then
-    echo "ERROR: OpenJFX libglass.so is not ${expected}" >&2
-    file "${SO_FILE}"
+  SO_FILE_OUT="$(file "${SO_FILE}")"
+  echo "${SO_FILE_OUT}"
+  if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
+    echo "ERROR: OpenJFX libglass.so does not match ARCH=${ARCH}" >&2
+    echo "${SO_FILE_OUT}" >&2
     exit 1
   fi
-  log "OpenJFX libglass.so matches ${expected}"
+  log "OpenJFX libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
 else
   log "WARNING: could not extract libglass.so for arch check"
 fi
