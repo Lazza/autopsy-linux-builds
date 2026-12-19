@@ -20,8 +20,12 @@ Pinned in [`config/versions.env`](config/versions.env):
 
 - Autopsy **4.23.1**
 - Sleuth Kit **4.15.0**
-- OpenJDK **17** (Temurin)
+- OpenJDK **17.0.21.1+2** (Temurin)
 - OpenJFX **17.0.14-ea+2** (Autopsy CoreLibs pin)
+- Apache Solr **8.11.1**, Apache Tika **3.0.0**, Apache NetBeans **15**
+- Testdisk **7.1**, libewf **20140807**, AFFLIB **3.7.19**
+- libvhdi **20210425**, libvmdk **20200926**, libvslvm **20181227**, libbfio **20170123**
+- libheif **1.12.0**, libde265 **1.0.8**, PostgreSQL **14.25**, Perl **5.34.0**
 
 ## How to build (GitHub Actions)
 
@@ -48,7 +52,8 @@ scripts/package-appimage.sh
 scripts/check-glibc.sh
 patches/sleuthkit/
 appimage/
-licenses/
+licenses/                 # one markdown file per bundled component
+LICENSE.md                # MIT, build scripts only
 ```
 
 ## Local / container build
@@ -68,11 +73,13 @@ Scripts must not use `sudo` (container runs as root).
   are not class-file major **61**.
 - Sleuth Kit upstream `build-unix.xml` does not install JNI under
   `NATIVELIBS/aarch64/linux/`; `build-sleuthkit.sh` patches that for arm64.
-- Do **not** use Liberica, Oracle JDK from the Windows MSI, or Ubuntu `openjfx` 11.
-- License texts for Autopsy, Sleuth Kit, OpenJDK, OpenJFX, and LGPL pieces ship
-  under `usr/share/licenses/` inside each AppImage.
+- Each AppImage ships one markdown file per bundled component under
+  `usr/share/licenses/`. Each file lists the component name, the version
+  used, and a lookup URL.
 
 ## License
 
-Build scripts in this repository are Apache-2.0. Autopsy, Sleuth Kit, OpenJDK,
-and OpenJFX remain under their own licenses; see [`licenses/`](licenses/).
+Build scripts in this repository are MIT; see [`LICENSE.md`](LICENSE.md).
+Autopsy, Sleuth Kit, OpenJDK, OpenJFX, and the other bundled components keep
+their own licenses. Look them up from the markdown files in
+[`licenses/`](licenses/).

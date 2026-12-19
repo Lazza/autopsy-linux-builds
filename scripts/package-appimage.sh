@@ -81,24 +81,47 @@ fi
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 
-# Ship license texts
-mkdir -p "${APPDIR}/usr/share/licenses"
-cp -a "${REPO_ROOT}/licenses/." "${APPDIR}/usr/share/licenses/"
+# Ship one small markdown file per bundled component: name, version, lookup URL.
+# Versions come from config/versions.env (including workflow overrides).
+write_component_license() {
+  local file="$1"
+  local name="$2"
+  local version="$3"
+  local url="$4"
+  cat > "${APPDIR}/usr/share/licenses/${file}" <<EOF
+# ${name}
 
-if [[ -f "${BUILD_ROOT}/src/autopsy/LICENSE-2.0.txt" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/autopsy"
-  cp -f "${BUILD_ROOT}/src/autopsy/LICENSE-2.0.txt" "${APPDIR}/usr/share/licenses/autopsy/"
-fi
-if [[ -d "${BUILD_ROOT}/src/sleuthkit/licenses" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/sleuthkit"
-  cp -a "${BUILD_ROOT}/src/sleuthkit/licenses/." "${APPDIR}/usr/share/licenses/sleuthkit/"
-fi
-if [[ -f "${APPDIR}/jre/legal/java.base/LICENSE" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/openjdk"
-  cp -f "${APPDIR}/jre/legal/java.base/LICENSE" "${APPDIR}/usr/share/licenses/openjdk/LICENSE" || true
-  cp -f "${APPDIR}/jre/legal/java.base/ASSEMBLY_EXCEPTION" \
-    "${APPDIR}/usr/share/licenses/openjdk/ASSEMBLY_EXCEPTION" 2>/dev/null || true
-fi
+- Component: ${name}
+- Version: ${version}
+- URL: ${url}
+EOF
+}
+
+OPENJDK_DISPLAY_VERSION="${OPENJDK_FULL_VERSION/_/+}"
+
+mkdir -p "${APPDIR}/usr/share/licenses"
+# Drop any leftover license-text trees from older packaging layouts.
+find "${APPDIR}/usr/share/licenses" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
+write_component_license Autopsy.md "Autopsy" "${AUTOPSY_VERSION}" "https://github.com/sleuthkit/autopsy"
+write_component_license SleuthKit.md "Sleuth Kit" "${SLEUTHKIT_VERSION}" "https://github.com/sleuthkit/sleuthkit"
+write_component_license OpenJDK.md "OpenJDK" "${OPENJDK_DISPLAY_VERSION}" "https://github.com/adoptium/temurin17-binaries"
+write_component_license OpenJFX.md "OpenJFX" "${OPENJFX_VERSION}" "https://github.com/openjdk/jfx"
+write_component_license Solr.md "Apache Solr" "${SOLR_VERSION}" "https://solr.apache.org"
+write_component_license Tika.md "Apache Tika" "${TIKA_VERSION}" "https://tika.apache.org"
+write_component_license NetBeans.md "Apache NetBeans" "${NETBEANS_VERSION}" "https://netbeans.apache.org"
+write_component_license Testdisk.md "Testdisk" "${TESTDISK_VERSION}" "https://www.cgsecurity.org/wiki/TestDisk"
+write_component_license Libewf.md "libewf" "${LIBEWF_VERSION}" "https://github.com/libyal/libewf"
+write_component_license Afflib.md "AFFLIB" "${AFFLIB_VERSION}" "https://github.com/sshock/AFFLIBv3"
+write_component_license Libvhdi.md "libvhdi" "${LIBVHDI_VERSION}" "https://github.com/libyal/libvhdi"
+write_component_license Libvmdk.md "libvmdk" "${LIBVMDK_VERSION}" "https://github.com/libyal/libvmdk"
+write_component_license Libvslvm.md "libvslvm" "${LIBVSLVM_VERSION}" "https://github.com/libyal/libvslvm"
+write_component_license Libbfio.md "libbfio" "${LIBBFIO_VERSION}" "https://github.com/libyal/libbfio"
+write_component_license Libheif.md "libheif" "${LIBHEIF_VERSION}" "https://github.com/strukturag/libheif"
+write_component_license Libde265.md "libde265" "${LIBDE265_VERSION}" "https://github.com/strukturag/libde265"
+write_component_license PostgreSQL.md "PostgreSQL" "${POSTGRESQL_VERSION}" "https://www.postgresql.org"
+write_component_license Perl.md "Perl" "${PERL_VERSION}" "https://www.perl.org"
+
 
 OUT_NAME="Autopsy-${AUTOPSY_VERSION}-${ARCH}.AppImage"
 OUT_PATH="${OUT_DIR}/${OUT_NAME}"
