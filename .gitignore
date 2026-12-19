@@ -1,0 +1,8 @@
+/out/
+/timings/
+/build/
+*.AppImage
+*.AppImage.zsync
+.DS_Store
+*.swp
+*~

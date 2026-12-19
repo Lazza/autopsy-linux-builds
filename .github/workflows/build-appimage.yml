@@ -1,0 +1,136 @@
+name: Build Autopsy AppImage
+
+on:
+  workflow_dispatch:
+    inputs:
+      autopsy_version:
+        description: "Override Autopsy version (blank = config/versions.env)"
+        required: false
+        default: ""
+      sleuthkit_version:
+        description: "Override Sleuth Kit version (blank = config/versions.env)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: AppImage (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      ARCH: ${{ matrix.arch }}
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+      DEBIAN_FRONTEND: noninteractive
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply version overrides
+        run: |
+          set -euo pipefail
+          if [[ -n "${{ inputs.autopsy_version }}" ]]; then
+            sed -i "s/^AUTOPSY_VERSION=.*/AUTOPSY_VERSION=${{ inputs.autopsy_version }}/" config/versions.env
+          fi
+          if [[ -n "${{ inputs.sleuthkit_version }}" ]]; then
+            sed -i "s/^SLEUTHKIT_VERSION=.*/SLEUTHKIT_VERSION=${{ inputs.sleuthkit_version }}/" config/versions.env
+          fi
+          cat config/versions.env
+
+      - name: Record wall-clock start
+        id: start
+        run: |
+          set -euo pipefail
+          mkdir -p out timings
+          START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          START_ROME="$(TZ=Europe/Rome date +%Y-%m-%dT%H:%M:%S%z)"
+          START_EPOCH="$(date +%s)"
+          echo "start_utc=${START_UTC}" >> "$GITHUB_OUTPUT"
+          echo "start_rome=${START_ROME}" >> "$GITHUB_OUTPUT"
+          echo "start_epoch=${START_EPOCH}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${START_UTC}" > timings/ci_start_utc.txt
+          printf '%s\n' "${START_ROME}" > timings/ci_start_rome.txt
+          printf '%s\n' "${START_EPOCH}" > timings/ci_start_epoch.txt
+          echo "Build start UTC:  ${START_UTC}"
+          echo "Build start Rome: ${START_ROME}"
+
+      - name: Build inside ubuntu:22.04 (glibc 2.35)
+        run: |
+          set -euo pipefail
+          chmod +x scripts/*.sh
+          # Job runs on ubuntu-24.04 / ubuntu-24.04-arm; compile inside ubuntu:22.04
+          # so shipped natives stay on glibc 2.35. No sudo inside the container.
+          docker run --rm \
+            --user root \
+            -e ARCH="${ARCH}" \
+            -e BUILD_ROOT=/build \
+            -e OUT_DIR=/out \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${GITHUB_WORKSPACE}/out:/out" \
+            -v "${GITHUB_WORKSPACE}/timings:/timings" \
+            -w /src \
+            ubuntu:22.04 \
+            bash -lc '
+              set -euo pipefail
+              ./scripts/build.sh
+              # Copy timing/metadata files the scripts wrote under /build
+              cp -f /build/build_*.txt /timings/ 2>/dev/null || true
+              cp -f /build/appimage_path.txt /timings/ 2>/dev/null || true
+              cp -f /build/ci_*.txt /timings/ 2>/dev/null || true
+              ls -lh /out
+            '
+
+      - name: Record wall-clock end and summarize
+        if: always()
+        run: |
+          set -euo pipefail
+          END_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          END_ROME="$(TZ=Europe/Rome date +%Y-%m-%dT%H:%M:%S%z)"
+          END_EPOCH="$(date +%s)"
+          START_EPOCH="$(cat timings/ci_start_epoch.txt 2>/dev/null || echo "${END_EPOCH}")"
+          ELAPSED="$((END_EPOCH - START_EPOCH))"
+          printf '%s\n' "${END_UTC}" > timings/ci_end_utc.txt
+          printf '%s\n' "${END_ROME}" > timings/ci_end_rome.txt
+          printf '%s\n' "${END_EPOCH}" > timings/ci_end_epoch.txt
+          printf '%s\n' "${ELAPSED}" > timings/ci_elapsed_seconds.txt
+          echo "Build end UTC:  ${END_UTC}"
+          echo "Build end Rome: ${END_ROME}"
+          echo "Elapsed seconds: ${ELAPSED} ($((ELAPSED / 60))m $((ELAPSED % 60))s)"
+          {
+            echo "## AppImage ${{ matrix.arch }}"
+            echo "- Start (Europe/Rome): $(cat timings/ci_start_rome.txt 2>/dev/null || true)"
+            echo "- End (Europe/Rome): ${END_ROME}"
+            echo "- Elapsed: $((ELAPSED / 60))m $((ELAPSED % 60))s (${ELAPSED}s)"
+            if ls out/*.AppImage >/dev/null 2>&1; then
+              echo "- Artifact: \`$(basename "$(ls out/*.AppImage | head -1)")\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopsy-appimage-${{ matrix.arch }}
+          path: out/*.AppImage
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-timings-${{ matrix.arch }}
+          path: timings/
+          if-no-files-found: ignore
+          retention-days: 30
