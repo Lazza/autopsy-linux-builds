@@ -40,10 +40,62 @@ cp -f "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" \
   "${EXT_DIR}/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar"
 log "Installed Sleuth Kit jars into ${EXT_DIR}"
 
+IVY_XML="${AU_DIR}/CoreLibs/ivy.xml"
+
+# Force JNA 5.18.1. Upstream ivy.xml only depends on jna-platform 5.18.1, but
+# waffle-jna (transitive) pulls jna/jna-platform 4.5.1. NetBeans project.xml
+# hard-codes ext/jna-5.18.1.jar, so without an override Core fails compiling
+# Win32Process.java (import com.sun.jna.Pointer).
+patch_corelibs_jna() {
+  log "Patching CoreLibs/ivy.xml to pin jna and jna-platform 5.18.1"
+  python3 - "${IVY_XML}" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+
+dep_jna = (
+    '<dependency conf="autopsy_core->default" '
+    'org="net.java.dev.jna" name="jna" rev="5.18.1"/>'
+)
+dep_platform = (
+    '<dependency conf="autopsy_core->default" '
+    'org="net.java.dev.jna" name="jna-platform" rev="5.18.1"/>'
+)
+ov_jna = '<override org="net.java.dev.jna" module="jna" rev="5.18.1"/>'
+ov_plat = '<override org="net.java.dev.jna" module="jna-platform" rev="5.18.1"/>'
+guava = '<override org="com.google.guava" module="guava" rev="33.4.0-jre"/>'
+
+if dep_jna not in text:
+    if dep_platform not in text:
+        raise SystemExit("jna-platform dependency not found in ivy.xml")
+    text = text.replace(dep_platform, dep_jna + "\n        " + dep_platform, 1)
+
+if ov_jna not in text or ov_plat not in text:
+    if guava not in text:
+        raise SystemExit("guava override anchor not found in ivy.xml")
+    block = ""
+    if ov_jna not in text:
+        block += "        " + ov_jna + "\n"
+    if ov_plat not in text:
+        block += "        " + ov_plat + "\n"
+    text = text.replace(guava, block + "        " + guava, 1)
+
+path.write_text(text)
+out = path.read_text()
+for required in (dep_jna, dep_platform, ov_jna, ov_plat):
+    if required not in out:
+        raise SystemExit(f"missing after patch: {required}")
+print("ivy.xml JNA pins OK")
+PY
+}
+
+patch_corelibs_jna
+
 # On arm64, rewrite CoreLibs ivy.xml so OpenJFX classifier jars match aarch64.
 # Autopsy upstream only requests linux/mac/win; linux is x86_64.
 if [[ "${ARCH}" == "arm64" ]]; then
-  IVY_XML="${AU_DIR}/CoreLibs/ivy.xml"
   if grep -q 'e:classifier="linux"' "${IVY_XML}" && ! grep -q 'linux-aarch64' "${IVY_XML}"; then
     log "Patching CoreLibs/ivy.xml to use linux-aarch64 OpenJFX classifiers"
     sed -i 's/e:classifier="linux"/e:classifier="linux-aarch64"/g' "${IVY_XML}"
