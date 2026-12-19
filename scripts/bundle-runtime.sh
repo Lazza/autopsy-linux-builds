@@ -162,9 +162,19 @@ fi
 # PhotoRec (testdisk) — Autopsy unix_setup expects it on PATH.
 if command -v photorec >/dev/null; then
   cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
-  # Also copy testdisk if present
   command -v testdisk >/dev/null && cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk" || true
   log "Bundled photorec"
+fi
+
+# Perl — Recent Activity / regripper (Flatpak PR 8014 bundles perl for the same reason).
+if command -v perl >/dev/null; then
+  cp -aL "$(command -v perl)" "${APPDIR}/usr/bin/perl"
+  # Best-effort: ship arch-specific libperl if present.
+  for plib in /usr/lib/*/libperl.so* /usr/lib/libperl.so*; do
+    [[ -e "${plib}" ]] || continue
+    cp -aL "${plib}" "${APPDIR}/usr/lib/" 2>/dev/null || true
+  done
+  log "Bundled perl"
 fi
 
 # Point autopsy.conf at the bundled JDK.
