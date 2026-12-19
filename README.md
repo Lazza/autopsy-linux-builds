@@ -49,7 +49,8 @@ scripts/package-appimage.sh
 scripts/check-glibc.sh
 patches/sleuthkit/
 appimage/
-licenses/
+licenses/                     # one markdown pointer per bundled component
+LICENSE.md                    # MIT, build scripts in this repository
 ```
 
 ## Local / container build
@@ -67,10 +68,12 @@ Scripts must not use `sudo` (container runs as root).
 
 - Sleuth Kit Java bindings are compiled with JDK 21 (class major **65**).
 - Autopsy itself is **not** recompiled; modules in the ZIP are Java 17 and run on 21.
-- Do **not** use Liberica Full, Oracle JDK from the Windows MSI, or Java 24/25.
-- License texts ship under `usr/share/licenses/` inside each AppImage.
+- Each AppImage carries `usr/share/licenses/*.md` with the component name,
+  version, and upstream URL.
 
 ## License
 
-Build scripts in this repository are Apache-2.0. Autopsy, Sleuth Kit, OpenJDK,
-and OpenJFX remain under their own licenses; see [`licenses/`](licenses/).
+Build scripts in this repository are MIT; see [`LICENSE.md`](LICENSE.md).
+Autopsy, Sleuth Kit, OpenJDK, OpenJFX, and other bundled components remain
+under their own licenses. Pointers (name, version, URL) live in
+[`licenses/`](licenses/).

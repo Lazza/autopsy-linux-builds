@@ -86,27 +86,36 @@ fi
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 
-# Ship license texts
+# Ship one markdown pointer per major bundled component (name, version, URL).
+# Versions come from versions.env so workflow overrides stay consistent.
+OPENJDK_DISPLAY_VERSION="${OPENJDK_FULL_VERSION/_/+}"
+rm -rf "${APPDIR}/usr/share/licenses"
 mkdir -p "${APPDIR}/usr/share/licenses"
-cp -a "${REPO_ROOT}/licenses/." "${APPDIR}/usr/share/licenses/"
-
-if [[ -f "${APPDIR}/LICENSE-2.0.txt" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/autopsy"
-  cp -f "${APPDIR}/LICENSE-2.0.txt" "${APPDIR}/usr/share/licenses/autopsy/"
-elif [[ -f "${APPDIR}/LICENSE.txt" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/autopsy"
-  cp -f "${APPDIR}/LICENSE.txt" "${APPDIR}/usr/share/licenses/autopsy/"
+write_component_note() {
+  local file="$1"
+  local name="$2"
+  local version="$3"
+  local url="$4"
+  printf '%s\n\nVersion: %s\n\n%s\n' "${name}" "${version}" "${url}" > "${file}"
+}
+write_component_note "${APPDIR}/usr/share/licenses/Autopsy.md" \
+  "Autopsy" "${AUTOPSY_VERSION}" "https://github.com/sleuthkit/autopsy"
+write_component_note "${APPDIR}/usr/share/licenses/SleuthKit.md" \
+  "Sleuth Kit" "${SLEUTHKIT_VERSION}" "https://github.com/sleuthkit/sleuthkit"
+write_component_note "${APPDIR}/usr/share/licenses/OpenJDK.md" \
+  "Eclipse Temurin OpenJDK" "${OPENJDK_DISPLAY_VERSION}" "https://adoptium.net/"
+write_component_note "${APPDIR}/usr/share/licenses/OpenJFX.md" \
+  "OpenJFX" "${OPENJFX_VERSION}" "https://openjfx.io/"
+if [[ -x "${APPDIR}/usr/bin/photorec" ]]; then
+  write_component_note "${APPDIR}/usr/share/licenses/PhotoRec.md" \
+    "PhotoRec (testdisk)" "Ubuntu 22.04 testdisk package" \
+    "https://www.cgsecurity.org/wiki/PhotoRec"
 fi
-if [[ -d "${BUILD_ROOT}/src/sleuthkit/licenses" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/sleuthkit"
-  cp -a "${BUILD_ROOT}/src/sleuthkit/licenses/." "${APPDIR}/usr/share/licenses/sleuthkit/"
+if [[ -x "${APPDIR}/usr/bin/perl" ]]; then
+  write_component_note "${APPDIR}/usr/share/licenses/Perl.md" \
+    "Perl" "Ubuntu 22.04 perl package" "https://www.perl.org/"
 fi
-if [[ -f "${APPDIR}/jre/legal/java.base/LICENSE" ]]; then
-  mkdir -p "${APPDIR}/usr/share/licenses/openjdk"
-  cp -f "${APPDIR}/jre/legal/java.base/LICENSE" "${APPDIR}/usr/share/licenses/openjdk/LICENSE" || true
-  cp -f "${APPDIR}/jre/legal/java.base/ASSEMBLY_EXCEPTION" \
-    "${APPDIR}/usr/share/licenses/openjdk/ASSEMBLY_EXCEPTION" 2>/dev/null || true
-fi
+log "Wrote component notes under usr/share/licenses/"
 
 OUT_NAME="Autopsy-${AUTOPSY_VERSION}-${ARCH}.AppImage"
 OUT_PATH="${OUT_DIR}/${OUT_NAME}"
