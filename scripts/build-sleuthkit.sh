@@ -100,8 +100,9 @@ if [[ -f "${REPO_ROOT}/patches/sleuthkit/0001-copy-linux-jni-to-aarch64.patch" ]
   log "Reference patch present under patches/sleuthkit/ (applied via script edits above)"
 fi
 
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-$(dpkg --print-architecture)}"
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-${OPENJDK_MAJOR:-21}-openjdk-$(dpkg --print-architecture)}"
 export PATH="${JAVA_HOME}/bin:${PATH}"
+log "Compiling Sleuth Kit with $(javac -version 2>&1) (expect class major ${OPENJDK_CLASS_MAJOR:-65})"
 
 if [[ ! -f Makefile ]]; then
   log "Bootstrapping and configuring Sleuth Kit"
@@ -151,7 +152,7 @@ if ! jar tf "${SK_JAR}" | grep -q "${jni_path}"; then
 fi
 log "Found ${jni_path} inside ${SK_JAR}"
 
-check_jar_class_major "${SK_JAR}" 61
+check_jar_class_major "${SK_JAR}" "${OPENJDK_CLASS_MAJOR:-65}"
 
 log "Building Sleuth Kit case-uco Java module (jar only; skip tests)"
 (
@@ -189,8 +190,8 @@ mkdir -p "${BUILD_ROOT}/jars"
 cp -f "${SK_JAR}" "${BUILD_ROOT}/jars/sleuthkit-${SLEUTHKIT_VERSION}.jar"
 cp -f "${CASEUCO_JAR}" "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar"
 
-# case-uco ships Java 8 bytecode (major 52) upstream; accept 52 or 61.
-check_jar_class_major "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" "52,61"
+# case-uco often ships older bytecode; accept 52/61/65.
+check_jar_class_major "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" "52,61,65"
 
 export TSK_HOME="${SK_DIR}"
 echo "${TSK_HOME}" > "${BUILD_ROOT}/tsk_home.txt"

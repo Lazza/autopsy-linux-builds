@@ -5,8 +5,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export APPDIR="${HERE}"
 
-# Bundled JDK
+# Bundled JDK (Temurin). Autopsy + Solr share the same Java home.
 export JAVA_HOME="${APPDIR}/jre"
+export SOLR_JAVA_HOME="${APPDIR}/jre"
 export PATH="${APPDIR}/usr/bin:${JAVA_HOME}/bin:${PATH}"
 
 # Sleuth Kit / forensic shared libraries shipped beside the app

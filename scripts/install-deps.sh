@@ -2,45 +2,29 @@
 # Install Ubuntu 22.04 build and packaging dependencies.
 # Intended to run as root inside container: ubuntu:22.04 (no sudo).
 #
-# What we install and why (keep this list lean):
-# - Toolchain / fetch: build-essential, autotools, git, curl, wget, zip, patch, python3
-# - Java 17 + Ant: compile Autopsy and Sleuth Kit Java (class major 61); ant-optional
+# Lean list for zip+SleuthKit builds:
+# - Toolchain / fetch: build-essential, autotools, git, curl, wget, zip/unzip, patch, python3
+# - Java 21 + Ant: compile Sleuth Kit Java bindings (class major 65); ant-optional
 #   for Ant junit task; ca-certificates-java for /etc/ssl/certs/java/cacerts
-# - Sleuth Kit / Autopsy native forensic libs (matches autopsy install_prereqs_ubuntu.sh):
-#   libewf-dev (jammy 20140807 = legacy API Autopsy expects), libafflib-dev,
-#   libvhdi-dev, libvmdk-dev, libvslvm-dev, libheif-dev, libde265-dev, libpq-dev,
-#   zlib1g-dev, libsqlite3-dev, testdisk (photorec)
-# - libbfio-dev: common libyal I/O layer pulled by ewf/vhdi/vmdk/vslvm; explicit so
-#   the AppImage can ship matching .so files
-# - AppImage packaging: file, binutils (glibc audit), libfuse2, squashfs-tools,
-#   desktop-file-utils, librsvg2-bin
+# - Sleuth Kit forensic -dev libs + testdisk (photorec)
+# - AppImage packaging tools
 #
-# Intentionally NOT installed for the AppImage *build*:
-# - X11 / GTK / Mesa / ALSA stacks (Flatpak ships a GUI runtime; we do not)
-# - Full GStreamer plugin sets (Autopsy media viewing is a host/runtime concern;
-#   not required to compile or package a headless-capable AppImage)
+# Intentionally NOT installed: X11/GTK/Mesa/ALSA, full GStreamer, Autopsy source
+# compile stack beyond what Sleuth Kit needs.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
 
-# Install CA certs (and the Java trust-store helper) BEFORE OpenJDK so the
-# openjdk-17 postinst does not warn about a missing /etc/ssl/certs/java/cacerts.
+# Install CA certs BEFORE OpenJDK so openjdk postinst does not warn about a
+# missing /etc/ssl/certs/java/cacerts.
 apt-get install -y --no-install-recommends \
   ca-certificates \
   ca-certificates-java
 update-ca-certificates -f || true
-# ca-certificates-java normally creates the store; seed an empty one if needed
-# so OpenJDK's postinst has a path to update.
-if [[ ! -f /etc/ssl/certs/java/cacerts ]]; then
-  mkdir -p /etc/ssl/certs/java
-  # keytool-compatible empty store is created by ca-certificates-java's
-  # postinst on a normal install; if it was skipped, touch a placeholder and
-  # let OpenJDK / update-ca-certificates-java rewrite it.
-  if command -v update-ca-certificates-java >/dev/null 2>&1; then
-    update-ca-certificates-java -f || true
-  fi
+if command -v update-ca-certificates-java >/dev/null 2>&1; then
+  update-ca-certificates-java -f || true
 fi
 
 apt-get install -y --no-install-recommends \
@@ -61,8 +45,8 @@ apt-get install -y --no-install-recommends \
   ant \
   ant-optional \
   junit4 \
-  openjdk-17-jdk \
-  openjdk-17-jre \
+  openjdk-21-jdk \
+  openjdk-21-jre \
   libafflib-dev \
   libewf-dev \
   libvhdi-dev \
@@ -81,14 +65,13 @@ apt-get install -y --no-install-recommends \
   squashfs-tools \
   python3
 
-# Re-run after OpenJDK so the JVM store is definitely present.
 update-ca-certificates -f || true
 if command -v update-ca-certificates-java >/dev/null 2>&1; then
   update-ca-certificates-java -f || true
 fi
 if [[ ! -f /etc/ssl/certs/java/cacerts ]]; then
   mkdir -p /etc/ssl/certs/java
-  for candidate in /usr/lib/jvm/java-17-openjdk-*/lib/security/cacerts; do
+  for candidate in /usr/lib/jvm/java-21-openjdk-*/lib/security/cacerts; do
     if [[ -f "${candidate}" ]]; then
       cp -a "${candidate}" /etc/ssl/certs/java/cacerts
       break
@@ -97,9 +80,9 @@ if [[ ! -f /etc/ssl/certs/java/cacerts ]]; then
 fi
 ls -la /etc/ssl/certs/java/cacerts 2>/dev/null || echo "WARNING: java cacerts still missing"
 
-# Ensure Java 17 is the default javac/java for this build.
-update-java-alternatives -s "$(update-java-alternatives -l | awk '/java-1.17/ {print $1; exit}')" 2>/dev/null \
-  || update-alternatives --set java "$(update-alternatives --list java | grep java-17 | head -1)" \
+# Prefer Java 21 as the default javac/java for this build.
+update-java-alternatives -s "$(update-java-alternatives -l | awk '/java-1.21/ {print $1; exit}')" 2>/dev/null \
+  || update-alternatives --set java "$(update-alternatives --list java | grep java-21 | head -1)" \
   || true
 
 java -version

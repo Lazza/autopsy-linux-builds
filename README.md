@@ -3,25 +3,25 @@
 On-demand GitHub Actions workflows that build **Autopsy AppImages** for
 **amd64** and **arm64**, targeting glibc **2.35** (Ubuntu 22.04).
 
-## What you get
+## Approach
+
+Compile **Sleuth Kit** from source, download the **official Autopsy ZIP**, swap
+in the source-built JNI jars (and OpenJFX `linux-aarch64` on arm64), strip
+Windows-only payload, and bundle **Temurin OpenJDK 21**.
 
 | Artifact | Architecture |
 |----------|--------------|
 | `Autopsy-<version>-amd64.AppImage` | x86_64 |
 | `Autopsy-<version>-arm64.AppImage` | aarch64 |
 
-Each AppImage is source-built (Sleuth Kit + Autopsy), ships **Temurin OpenJDK 17**
-and matching **OpenJFX 17** natives, and keeps native code within the glibc 2.35
-floor.
-
 ## Versions
 
 Pinned in [`config/versions.env`](config/versions.env):
 
-- Autopsy **4.23.1**
-- Sleuth Kit **4.15.0**
-- OpenJDK **17** (Temurin)
-- OpenJFX **17.0.14-ea+2** (Autopsy CoreLibs pin)
+- Autopsy **4.23.1** (official ZIP)
+- Sleuth Kit **4.15.0** (source-built)
+- OpenJDK **21** (Temurin)
+- OpenJFX **17.0.14-ea+2** (from ZIP; aarch64 classifiers fetched for arm64)
 
 ## How to build (GitHub Actions)
 
@@ -29,9 +29,8 @@ Pinned in [`config/versions.env`](config/versions.env):
 2. Run **workflow_dispatch** (optionally override versions).
 3. Download artifacts `autopsy-appimage-amd64` and `autopsy-appimage-arm64`.
 
-Jobs run on `ubuntu-24.04` / `ubuntu-24.04-arm` inside `container: ubuntu:22.04`
-so binaries link against glibc 2.35. Build tools are installed in the container
-each run (no custom image yet). `APPIMAGE_EXTRACT_AND_RUN=1` is set because
+Jobs run on `ubuntu-24.04` / `ubuntu-24.04-arm` inside `ubuntu:22.04` so
+binaries link against glibc 2.35. `APPIMAGE_EXTRACT_AND_RUN=1` is set because
 FUSE is usually unavailable.
 
 ## Layout
@@ -41,9 +40,11 @@ config/versions.env
 .github/workflows/build-appimage.yml
 scripts/build.sh              # shared entrypoint (amd64 + arm64)
 scripts/install-deps.sh
-scripts/build-sleuthkit.sh    # includes aarch64 JNI packaging fix
-scripts/build-autopsy.sh
-scripts/bundle-runtime.sh     # Temurin + OpenJFX + .so deps
+scripts/build-sleuthkit.sh    # aarch64 JNI packaging fix
+scripts/fetch-autopsy-zip.sh  # official release ZIP
+scripts/swap-libs.sh          # TSK jars + OpenJFX arch swap
+scripts/strip-windows.sh
+scripts/bundle-runtime.sh     # Temurin 21 + .so deps
 scripts/package-appimage.sh
 scripts/check-glibc.sh
 patches/sleuthkit/
@@ -64,13 +65,10 @@ Scripts must not use `sudo` (container runs as root).
 
 ## Design notes
 
-- Java compile uses OpenJDK 17; the build **fails** if Autopsy / Sleuth Kit jars
-  are not class-file major **61**.
-- Sleuth Kit upstream `build-unix.xml` does not install JNI under
-  `NATIVELIBS/aarch64/linux/`; `build-sleuthkit.sh` patches that for arm64.
-- Do **not** use Liberica, Oracle JDK from the Windows MSI, or Ubuntu `openjfx` 11.
-- License texts for Autopsy, Sleuth Kit, OpenJDK, OpenJFX, and LGPL pieces ship
-  under `usr/share/licenses/` inside each AppImage.
+- Sleuth Kit Java bindings are compiled with JDK 21 (class major **65**).
+- Autopsy itself is **not** recompiled; modules in the ZIP are Java 17 and run on 21.
+- Do **not** use Liberica Full, Oracle JDK from the Windows MSI, or Java 24/25.
+- License texts ship under `usr/share/licenses/` inside each AppImage.
 
 ## License
 

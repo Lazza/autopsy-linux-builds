@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Download Temurin OpenJDK 17 + matching OpenJFX 17 natives into the AppDir.
+# Download Temurin OpenJDK into the AppDir and ship forensic .so deps.
+# OpenJFX arch swap is handled in swap-libs.sh (zip already has linux jars).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +13,6 @@ BUILD_ROOT="${BUILD_ROOT:?BUILD_ROOT must be set}"
 APPDIR="${APPDIR:?APPDIR must be set}"
 
 TEMURIN="$(temurin_arch "${ARCH}")"
-JFX_CLASSIFIER="$(openjfx_classifier "${ARCH}")"
 CACHE="${BUILD_ROOT}/cache"
 mkdir -p "${CACHE}" "${APPDIR}/jre" "${APPDIR}/usr/lib" "${APPDIR}/usr/bin"
 
@@ -28,70 +28,16 @@ download() {
   mv "${out}.partial" "${out}"
 }
 
-# --- OpenJDK 17 (Temurin) ---
-JDK_TGZ="${CACHE}/OpenJDK17U-jdk_${TEMURIN}_linux_hotspot_${OPENJDK_FULL_VERSION}.tar.gz"
-JDK_URL="https://github.com/adoptium/temurin17-binaries/releases/download/${OPENJDK_TAG}/OpenJDK17U-jdk_${TEMURIN}_linux_hotspot_${OPENJDK_FULL_VERSION}.tar.gz"
+# --- OpenJDK (Temurin), major from versions.env ---
+JDK_TGZ="${CACHE}/OpenJDK${OPENJDK_MAJOR}U-jdk_${TEMURIN}_linux_hotspot_${OPENJDK_FULL_VERSION}.tar.gz"
+JDK_URL="https://github.com/adoptium/temurin${OPENJDK_MAJOR}-binaries/releases/download/${OPENJDK_TAG}/OpenJDK${OPENJDK_MAJOR}U-jdk_${TEMURIN}_linux_hotspot_${OPENJDK_FULL_VERSION}.tar.gz"
 download "${JDK_URL}" "${JDK_TGZ}"
 
-log "Extracting Temurin JDK into AppDir/jre"
+log "Extracting Temurin JDK ${OPENJDK_MAJOR} into AppDir/jre"
 rm -rf "${APPDIR}/jre"
 mkdir -p "${APPDIR}/jre"
 tar -xzf "${JDK_TGZ}" -C "${APPDIR}/jre" --strip-components=1
 "${APPDIR}/jre/bin/java" -version
-
-# --- OpenJFX 17 classifier jars (architecture-correct) ---
-# Autopsy loads these from autopsy/modules/ext/. Replace any wrong-arch jars.
-EXT_DIR="${APPDIR}/autopsy/modules/ext"
-mkdir -p "${EXT_DIR}"
-
-JFX_MODULES=(base controls fxml graphics media swing web)
-MAVEN_BASE="https://repo1.maven.org/maven2/org/openjfx"
-
-for mod in "${JFX_MODULES[@]}"; do
-  # Platform-independent jar
-  plain="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}.jar"
-  plain_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${plain}"
-  download "${plain_url}" "${CACHE}/${plain}"
-  cp -f "${CACHE}/${plain}" "${EXT_DIR}/${plain}"
-
-  # Native classifier jar
-  native="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
-  native_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${native}"
-  download "${native_url}" "${CACHE}/${native}"
-  cp -f "${CACHE}/${native}" "${EXT_DIR}/${native}"
-
-  # Remove conflicting classifiers that Autopsy may have downloaded.
-  # Keep the one for this arch; drop other linux* variants with wrong arch.
-  if [[ "${ARCH}" == "arm64" ]]; then
-    rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux.jar" || true
-  else
-    rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux-aarch64.jar" || true
-  fi
-  # Drop Windows/mac classifier jars from the AppImage to save space.
-  rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-win.jar" \
-        "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-mac.jar" || true
-done
-
-# Spot-check that a native .so inside the graphics classifier matches ARCH.
-GRAPHICS_NATIVE="${CACHE}/javafx-graphics-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
-TMP_SO="$(mktemp -d)"
-unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
-  || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "**/libglass.so" 2>/dev/null \
-  || true
-SO_FILE="$(find "${TMP_SO}" -name "libglass.so" | head -1 || true)"
-if [[ -n "${SO_FILE}" ]]; then
-  file "${SO_FILE}"
-  expected="$(elf_machine "${ARCH}")"
-  if ! file "${SO_FILE}" | grep -q "${expected}"; then
-    echo "ERROR: OpenJFX libglass.so is not ${expected}" >&2
-    file "${SO_FILE}"
-    exit 1
-  fi
-  log "OpenJFX libglass.so matches ${expected}"
-else
-  log "WARNING: could not extract libglass.so for arch check"
-fi
-rm -rf "${TMP_SO}"
 
 # --- Bundle forensic / runtime shared libraries needed by libtsk_jni ---
 bundle_lib() {
@@ -109,7 +55,6 @@ bundle_lib() {
   fi
 }
 
-# Direct and common transitive deps for Sleuth Kit JNI / EWF / VMDK / VHDI / HEIF.
 for lib in \
   libtsk.so.0 libtsk.so \
   libewf.so.3 libewf.so.2 libewf.so \
@@ -137,7 +82,6 @@ do
   bundle_lib "${lib}"
 done
 
-# Recursively gather NEEDED deps for libtsk_jni (from the jar or system).
 JNI_SO="$(find /usr/local -name "libtsk_jni.so*" 2>/dev/null | head -1 || true)"
 if [[ -z "${JNI_SO}" ]]; then
   JNI_SO="$(find "${BUILD_ROOT}/src/sleuthkit" -path "*/.libs/libtsk_jni.so" 2>/dev/null | head -1 || true)"
@@ -148,7 +92,6 @@ if [[ -n "${JNI_SO}" ]]; then
   if command -v ldd >/dev/null; then
     while read -r dep; do
       [[ -z "${dep}" || "${dep}" == *"not found"* ]] && continue
-      # Skip glibc and other base libs that must come from the host.
       case "$(basename "${dep}")" in
         libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*|linux-vdso.so.*)
           continue
@@ -159,17 +102,14 @@ if [[ -n "${JNI_SO}" ]]; then
   fi
 fi
 
-# PhotoRec (testdisk) — Autopsy unix_setup expects it on PATH.
 if command -v photorec >/dev/null; then
   cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
   command -v testdisk >/dev/null && cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk" || true
   log "Bundled photorec"
 fi
 
-# Perl — Recent Activity / regripper (Flatpak PR 8014 bundles perl for the same reason).
 if command -v perl >/dev/null; then
   cp -aL "$(command -v perl)" "${APPDIR}/usr/bin/perl"
-  # Best-effort: ship arch-specific libperl if present.
   for plib in /usr/lib/*/libperl.so* /usr/lib/libperl.so*; do
     [[ -e "${plib}" ]] || continue
     cp -aL "${plib}" "${APPDIR}/usr/lib/" 2>/dev/null || true
@@ -177,10 +117,9 @@ if command -v perl >/dev/null; then
   log "Bundled perl"
 fi
 
-# Point autopsy.conf at the bundled JDK.
+# Point autopsy.conf at the bundled JDK; Solr uses the same home.
 CONF="${APPDIR}/etc/autopsy.conf"
 if [[ -f "${CONF}" ]]; then
-  # Remove any existing jdkhome line, then set relative jre/
   if grep -qE '^\s*#?\s*jdkhome=' "${CONF}"; then
     sed -i -E '/^\s*#?\s*jdkhome=/d' "${CONF}"
   fi
@@ -189,5 +128,9 @@ if [[ -f "${CONF}" ]]; then
 else
   echo "WARNING: ${CONF} not found" >&2
 fi
+
+# Solr env file / bin scripts often honor SOLR_JAVA_HOME (set in AppRun too).
+mkdir -p "${APPDIR}/etc"
+printf 'SOLR_JAVA_HOME=jre\n' > "${APPDIR}/etc/solr-java-home.env"
 
 log "Runtime bundle complete"

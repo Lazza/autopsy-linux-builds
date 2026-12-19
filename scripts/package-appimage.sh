@@ -60,15 +60,20 @@ PY
 mkdir -p "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
 ICON_SRC=""
 for candidate in \
-  "${BUILD_ROOT}/src/autopsy/branding/core/core.jar/org/netbeans/core/startup/frame48.gif" \
-  "${BUILD_ROOT}/src/autopsy/icons/frame48.gif" \
-  "${APPDIR}/icon.ico"
+  "${APPDIR}/autopsy.png" \
+  "${APPDIR}/icon.png" \
+  "${APPDIR}/icon.ico" \
+  "${APPDIR}/bin/autopsy.ico"
 do
   if [[ -f "${candidate}" ]]; then
     ICON_SRC="${candidate}"
     break
   fi
 done
+# Prefer a gif/png from the unpacked zip if present.
+if [[ -z "${ICON_SRC}" ]]; then
+  ICON_SRC="$(find "${APPDIR}" -type f \( -name 'frame48.gif' -o -name 'autopsy.png' -o -name 'frame32.gif' \) 2>/dev/null | head -1 || true)"
+fi
 
 if [[ -n "${ICON_SRC}" ]] && command -v convert >/dev/null 2>&1; then
   convert "${ICON_SRC}" "${APPDIR}/autopsy.png" 2>/dev/null || write_fallback_icon
@@ -85,9 +90,12 @@ cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 mkdir -p "${APPDIR}/usr/share/licenses"
 cp -a "${REPO_ROOT}/licenses/." "${APPDIR}/usr/share/licenses/"
 
-if [[ -f "${BUILD_ROOT}/src/autopsy/LICENSE-2.0.txt" ]]; then
+if [[ -f "${APPDIR}/LICENSE-2.0.txt" ]]; then
   mkdir -p "${APPDIR}/usr/share/licenses/autopsy"
-  cp -f "${BUILD_ROOT}/src/autopsy/LICENSE-2.0.txt" "${APPDIR}/usr/share/licenses/autopsy/"
+  cp -f "${APPDIR}/LICENSE-2.0.txt" "${APPDIR}/usr/share/licenses/autopsy/"
+elif [[ -f "${APPDIR}/LICENSE.txt" ]]; then
+  mkdir -p "${APPDIR}/usr/share/licenses/autopsy"
+  cp -f "${APPDIR}/LICENSE.txt" "${APPDIR}/usr/share/licenses/autopsy/"
 fi
 if [[ -d "${BUILD_ROOT}/src/sleuthkit/licenses" ]]; then
   mkdir -p "${APPDIR}/usr/share/licenses/sleuthkit"
