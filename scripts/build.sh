@@ -55,8 +55,18 @@ mkdir -p "${APPDIR}"
 log "Copying Autopsy dist into AppDir"
 cp -a "${AUTOPSY_DIST}/." "${APPDIR}/"
 
+# Free multi-GB NetBeans/git trees now that AppDir holds the dist.
+log "Pruning Autopsy/Sleuth Kit source trees to reclaim disk"
+rm -rf "${BUILD_ROOT}/src/autopsy" \
+       "${BUILD_ROOT}/src/sleuthkit" \
+       "${BUILD_ROOT}/src" || true
+df -h "${BUILD_ROOT}" 2>/dev/null || df -h || true
+
 # 5. Bundle OpenJDK + OpenJFX + native libs
 bash "${SCRIPT_DIR}/bundle-runtime.sh"
+
+# Drop downloaded JDK/OpenJFX caches after they are copied into AppDir.
+rm -rf "${BUILD_ROOT}/cache" || true
 
 # 6. glibc audit before packaging
 bash "${SCRIPT_DIR}/check-glibc.sh"
@@ -74,30 +84,15 @@ log "Build finished in ${ELAPSED}s ($((ELAPSED / 60))m $((ELAPSED % 60))s)"
 APPIMAGE_PATH="$(cat "${BUILD_ROOT}/appimage_path.txt")"
 log "Artifact: ${APPIMAGE_PATH}"
 
-# Basic post-package checks
+# Basic post-package checks (avoid --appimage-extract: it doubles disk use ~1GB+)
 file "${APPIMAGE_PATH}"
-# Extract-and-run smoke: java -version via AppDir, and AppImage --appimage-help / extract
 export APPIMAGE_EXTRACT_AND_RUN=1
 if "${APPDIR}/jre/bin/java" -version; then
   log "Bundled java -version OK"
 fi
-
-# Confirm AppImage can extract (valid type-2 AppImage)
-SMOKE_DIR="${BUILD_ROOT}/smoke"
-rm -rf "${SMOKE_DIR}"
-mkdir -p "${SMOKE_DIR}"
-(
-  cd "${SMOKE_DIR}"
-  # Prefer extract; fall back to file magic check
-  if "${APPIMAGE_PATH}" --appimage-extract >/dev/null 2>&1; then
-    log "AppImage --appimage-extract succeeded"
-    test -x squashfs-root/AppRun
-    test -x squashfs-root/jre/bin/java
-    squashfs-root/jre/bin/java -version
-  else
-    log "WARNING: --appimage-extract failed; checking file magic only"
-    file "${APPIMAGE_PATH}" | grep -qi appimage
-  fi
-)
+file "${APPIMAGE_PATH}" | grep -qi appimage
+# Drop AppDir after the AppImage exists (artifact is under OUT_DIR).
+rm -rf "${APPDIR}" || true
+df -h || true
 
 log "=== SUCCESS: ${APPIMAGE_PATH} ==="

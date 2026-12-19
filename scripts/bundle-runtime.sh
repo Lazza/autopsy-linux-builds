@@ -37,6 +37,7 @@ log "Extracting Temurin JDK into AppDir/jre"
 rm -rf "${APPDIR}/jre"
 mkdir -p "${APPDIR}/jre"
 tar -xzf "${JDK_TGZ}" -C "${APPDIR}/jre" --strip-components=1
+rm -f "${JDK_TGZ}" || true
 "${APPDIR}/jre/bin/java" -version
 
 # --- OpenJFX 17 classifier jars (architecture-correct) ---

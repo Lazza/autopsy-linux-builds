@@ -106,4 +106,8 @@ java -version
 javac -version
 ant -version
 
+# Reclaim apt package caches (runners are disk-tight on amd64).
+apt-get clean || true
+rm -rf /var/lib/apt/lists/* || true
+
 echo "Dependencies installed."
