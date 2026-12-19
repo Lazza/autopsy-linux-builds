@@ -15,8 +15,8 @@ if [[ -d "${APPDIR}/usr/lib" ]]; then
 fi
 
 # Solr writes logs and a pid file; a FUSE-mounted AppImage is read-only.
-export SOLR_LOGS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy-appimage/solr-logs"
-export SOLR_PID_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy-appimage/solr-pid"
+export SOLR_LOGS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy/solr-logs"
+export SOLR_PID_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy/solr-pid"
 mkdir -p "$SOLR_LOGS_DIR" "$SOLR_PID_DIR"
 
 # NetBeans-based launcher reads jdkhome from etc/autopsy.conf (set to "jre")
