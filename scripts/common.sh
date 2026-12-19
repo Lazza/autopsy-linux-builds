@@ -85,21 +85,24 @@ log() {
 }
 
 # Fail if a JAR contains class files with a major version other than expected.
-# expected_major: 61 == Java 17
+# expected_major: 61 == Java 17. Comma-separated majors allowed (e.g. "61,52").
+# Jars with zero .class entries (NetBeans wrapper modules that only ship nested
+# jars/resources, e.g. org-sleuthkit-autopsy-Tika.jar) are skipped, not failed.
+# Nested .jar members are inspected when the outer jar has no classes.
 check_jar_class_major() {
   local jar="$1"
   local expected_major="${2:-61}"
-  require_cmd javap
-  require_cmd jar
   require_cmd python3
 
   python3 - "$jar" "$expected_major" <<'PY'
-import struct, sys, zipfile
+import io, struct, sys, zipfile
 
-jar_path, expected = sys.argv[1], int(sys.argv[2])
-bad = []
-checked = 0
-with zipfile.ZipFile(jar_path) as zf:
+jar_path, expected_spec = sys.argv[1], sys.argv[2]
+expected = {int(x) for x in expected_spec.split(",") if x.strip()}
+
+def scan_classes(zf, label_prefix=""):
+    bad = []
+    checked = 0
     for name in zf.namelist():
         if not name.endswith(".class") or name.endswith("module-info.class"):
             continue
@@ -108,19 +111,47 @@ with zipfile.ZipFile(jar_path) as zf:
             continue
         major = struct.unpack(">H", data[6:8])[0]
         checked += 1
-        if major != expected:
-            bad.append((name, major))
+        if major not in expected:
+            bad.append((f"{label_prefix}{name}", major))
+            if len(bad) >= 10:
+                break
+    return checked, bad
+
+bad = []
+checked = 0
+nested_checked = 0
+with zipfile.ZipFile(jar_path) as zf:
+    checked, bad = scan_classes(zf)
+    if checked == 0:
+        # Wrapper / resource-only module: look inside nested jars.
+        for name in zf.namelist():
+            if not name.endswith(".jar"):
+                continue
+            try:
+                nested = zipfile.ZipFile(io.BytesIO(zf.read(name)))
+            except zipfile.BadZipFile:
+                continue
+            with nested:
+                n_checked, n_bad = scan_classes(nested, label_prefix=f"{name}!")
+            nested_checked += n_checked
+            bad.extend(n_bad)
             if len(bad) >= 10:
                 break
 
-if checked == 0:
-    print(f"ERROR: no class files found in {jar_path}", file=sys.stderr)
-    sys.exit(1)
+total = checked + nested_checked
+if total == 0:
+    print(f"SKIP: {jar_path}: no class files (wrapper/resource jar)")
+    sys.exit(0)
 if bad:
-    print(f"ERROR: {jar_path} has classes not at major {expected}:", file=sys.stderr)
+    exp = ",".join(str(x) for x in sorted(expected))
+    print(f"ERROR: {jar_path} has classes not at major {exp}:", file=sys.stderr)
     for name, major in bad:
         print(f"  {name}: major={major}", file=sys.stderr)
     sys.exit(1)
-print(f"OK: {jar_path}: {checked} classes are major {expected}")
+exp = ",".join(str(x) for x in sorted(expected))
+where = f"{checked} top-level"
+if nested_checked:
+    where += f" + {nested_checked} nested"
+print(f"OK: {jar_path}: {where} classes are major {exp}")
 PY
 }

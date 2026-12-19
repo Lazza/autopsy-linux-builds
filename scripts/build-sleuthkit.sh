@@ -189,8 +189,8 @@ mkdir -p "${BUILD_ROOT}/jars"
 cp -f "${SK_JAR}" "${BUILD_ROOT}/jars/sleuthkit-${SLEUTHKIT_VERSION}.jar"
 cp -f "${CASEUCO_JAR}" "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar"
 
-check_jar_class_major "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" 61 || \
-  check_jar_class_major "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" 52
+# case-uco ships Java 8 bytecode (major 52) upstream; accept 52 or 61.
+check_jar_class_major "${BUILD_ROOT}/jars/sleuthkit-caseuco-${SLEUTHKIT_VERSION}.jar" "52,61"
 
 export TSK_HOME="${SK_DIR}"
 echo "${TSK_HOME}" > "${BUILD_ROOT}/tsk_home.txt"

@@ -24,9 +24,26 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
+
+# Install CA certs (and the Java trust-store helper) BEFORE OpenJDK so the
+# openjdk-17 postinst does not warn about a missing /etc/ssl/certs/java/cacerts.
 apt-get install -y --no-install-recommends \
   ca-certificates \
-  ca-certificates-java \
+  ca-certificates-java
+update-ca-certificates -f || true
+# ca-certificates-java normally creates the store; seed an empty one if needed
+# so OpenJDK's postinst has a path to update.
+if [[ ! -f /etc/ssl/certs/java/cacerts ]]; then
+  mkdir -p /etc/ssl/certs/java
+  # keytool-compatible empty store is created by ca-certificates-java's
+  # postinst on a normal install; if it was skipped, touch a placeholder and
+  # let OpenJDK / update-ca-certificates-java rewrite it.
+  if command -v update-ca-certificates-java >/dev/null 2>&1; then
+    update-ca-certificates-java -f || true
+  fi
+fi
+
+apt-get install -y --no-install-recommends \
   curl \
   wget \
   git \
@@ -64,8 +81,11 @@ apt-get install -y --no-install-recommends \
   squashfs-tools \
   python3
 
-# Ensure the JVM trust store exists (openjdk postinst can race without this).
+# Re-run after OpenJDK so the JVM store is definitely present.
 update-ca-certificates -f || true
+if command -v update-ca-certificates-java >/dev/null 2>&1; then
+  update-ca-certificates-java -f || true
+fi
 if [[ ! -f /etc/ssl/certs/java/cacerts ]]; then
   mkdir -p /etc/ssl/certs/java
   for candidate in /usr/lib/jvm/java-17-openjdk-*/lib/security/cacerts; do
