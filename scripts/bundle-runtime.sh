@@ -37,17 +37,41 @@ log "Extracting Temurin JDK ${OPENJDK_MAJOR} into AppDir/jre"
 rm -rf "${APPDIR}/jre"
 mkdir -p "${APPDIR}/jre"
 tar -xzf "${JDK_TGZ}" -C "${APPDIR}/jre" --strip-components=1
+rm -f "${JDK_TGZ}" || true
 "${APPDIR}/jre/bin/java" -version
 
 # --- Bundle forensic / runtime shared libraries needed by libtsk_jni ---
+# Avoid `cmd | head` / `ldconfig | awk; exit` under `set -o pipefail`: early close
+# yields SIGPIPE (exit 141) and aborts the whole build mid-list.
+find_one() {
+  # Usage: find_one NAME DIR...
+  local name="$1"
+  shift
+  find "$@" -name "${name}" -print -quit 2>/dev/null || true
+}
+
 bundle_lib() {
   local libname="$1"
-  local resolved
-  resolved="$(ldconfig -p 2>/dev/null | awk -v n="${libname}" '$1 == n {print $NF; exit}')"
+  local resolved=""
+  local dir arch
+  arch="$(dpkg --print-architecture 2>/dev/null || true)"
+  for dir in \
+    /usr/local/lib \
+    /usr/lib \
+    /lib \
+    ${arch:+/usr/lib/${arch}} \
+    ${arch:+/lib/${arch}} \
+    /usr/lib/aarch64-linux-gnu \
+    /usr/lib/x86_64-linux-gnu
+  do
+    [[ -n "${dir}" && -e "${dir}/${libname}" ]] || continue
+    resolved="${dir}/${libname}"
+    break
+  done
   if [[ -z "${resolved}" ]]; then
-    resolved="$(find /usr/lib /lib /usr/local/lib -name "${libname}" 2>/dev/null | head -1 || true)"
+    resolved="$(find_one "${libname}" /usr/local/lib /usr/lib /lib)"
   fi
-  if [[ -n "${resolved}" && -f "${resolved}" ]]; then
+  if [[ -n "${resolved}" && -e "${resolved}" ]]; then
     cp -aL "${resolved}" "${APPDIR}/usr/lib/"
     log "Bundled ${libname} -> $(basename "${resolved}")"
   else
@@ -55,6 +79,7 @@ bundle_lib() {
   fi
 }
 
+# Direct and common transitive deps for Sleuth Kit JNI / EWF / VMDK / VHDI / HEIF.
 for lib in \
   libtsk.so.0 libtsk.so \
   libewf.so.3 libewf.so.2 libewf.so \
@@ -82,15 +107,28 @@ do
   bundle_lib "${lib}"
 done
 
-JNI_SO="$(find /usr/local -name "libtsk_jni.so*" 2>/dev/null | head -1 || true)"
-if [[ -z "${JNI_SO}" ]]; then
-  JNI_SO="$(find "${BUILD_ROOT}/src/sleuthkit" -path "*/.libs/libtsk_jni.so" 2>/dev/null | head -1 || true)"
+# Also copy any soname variants present under /usr/local/lib (covers libtsk.so.0*
+# when only the real file + linker name were installed).
+shopt -s nullglob
+for so in /usr/local/lib/libtsk.so* /usr/local/lib/libtsk_jni.so*; do
+  cp -aL "${so}" "${APPDIR}/usr/lib/" 2>/dev/null || true
+done
+shopt -u nullglob
+
+# Recursively gather NEEDED deps for libtsk_jni (installed copy; src tree may be pruned).
+JNI_SO="$(find_one 'libtsk_jni.so*' /usr/local)"
+if [[ -z "${JNI_SO}" && -d "${BUILD_ROOT}/src/sleuthkit" ]]; then
+  JNI_SO="$(find "${BUILD_ROOT}/src/sleuthkit" -path '*/.libs/libtsk_jni.so' -print -quit 2>/dev/null || true)"
 fi
 if [[ -n "${JNI_SO}" ]]; then
   cp -aL "${JNI_SO}" "${APPDIR}/usr/lib/libtsk_jni.so"
   log "Bundled libtsk_jni.so from ${JNI_SO}"
   if command -v ldd >/dev/null; then
-    while read -r dep; do
+    # Disable pipefail for ldd|awk: awk may exit before ldd finishes.
+    set +o pipefail
+    mapfile -t _jni_deps < <(ldd "${JNI_SO}" | awk '/=>/ {print $3}')
+    set -o pipefail
+    for dep in "${_jni_deps[@]}"; do
       [[ -z "${dep}" || "${dep}" == *"not found"* ]] && continue
       case "$(basename "${dep}")" in
         libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*|linux-vdso.so.*)
@@ -98,16 +136,18 @@ if [[ -n "${JNI_SO}" ]]; then
           ;;
       esac
       cp -aL "${dep}" "${APPDIR}/usr/lib/" 2>/dev/null || true
-    done < <(ldd "${JNI_SO}" | awk '/=>/ {print $3} /^[^ ]/ && /=>/ {print $3}')
+    done
   fi
 fi
 
+# PhotoRec (testdisk) — Autopsy unix_setup expects it on PATH.
 if command -v photorec >/dev/null; then
   cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
   command -v testdisk >/dev/null && cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk" || true
   log "Bundled photorec"
 fi
 
+# Perl — Recent Activity / regripper (Flatpak PR 8014 bundles perl for the same reason).
 if command -v perl >/dev/null; then
   cp -aL "$(command -v perl)" "${APPDIR}/usr/bin/perl"
   for plib in /usr/lib/*/libperl.so* /usr/lib/libperl.so*; do

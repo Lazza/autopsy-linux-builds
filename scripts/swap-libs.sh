@@ -84,7 +84,7 @@ if [[ "${ARCH}" == "arm64" ]]; then
   unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
     || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "**/libglass.so" 2>/dev/null \
     || true
-  SO_FILE="$(find "${TMP_SO}" -name "libglass.so" | head -1 || true)"
+  SO_FILE="$(find "${TMP_SO}" -name "libglass.so" -print -quit 2>/dev/null || true)"
   if [[ -n "${SO_FILE}" ]]; then
     SO_FILE_OUT="$(file "${SO_FILE}")"
     echo "${SO_FILE_OUT}"

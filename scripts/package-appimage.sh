@@ -72,7 +72,7 @@ do
 done
 # Prefer a gif/png from the unpacked zip if present.
 if [[ -z "${ICON_SRC}" ]]; then
-  ICON_SRC="$(find "${APPDIR}" -type f \( -name 'frame48.gif' -o -name 'autopsy.png' -o -name 'frame32.gif' \) 2>/dev/null | head -1 || true)"
+  ICON_SRC="$(find "${APPDIR}" -type f \( -name 'frame48.gif' -o -name 'autopsy.png' -o -name 'frame32.gif' \) -print -quit 2>/dev/null || true)"
 fi
 
 if [[ -n "${ICON_SRC}" ]] && command -v convert >/dev/null 2>&1; then

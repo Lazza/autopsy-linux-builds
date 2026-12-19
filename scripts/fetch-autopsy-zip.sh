@@ -43,12 +43,12 @@ do
 done
 
 if [[ -z "${DIST_DIR}" ]]; then
-  # Fallback: directory that contains autopsy/modules
-  DIST_DIR="$(find "${DIST_PARENT}" -maxdepth 2 -type d -name "autopsy-${AUTOPSY_VERSION}" | head -1 || true)"
+  # Fallback: directory that contains autopsy/modules (-quit avoids SIGPIPE under pipefail)
+  DIST_DIR="$(find "${DIST_PARENT}" -maxdepth 2 -type d -name "autopsy-${AUTOPSY_VERSION}" -print -quit 2>/dev/null || true)"
 fi
 if [[ -z "${DIST_DIR}" || ! -d "${DIST_DIR}" ]]; then
   echo "ERROR: could not locate Autopsy dist root inside ${ZIP_NAME}" >&2
-  find "${DIST_PARENT}" -maxdepth 3 -type d | head -40
+  find "${DIST_PARENT}" -maxdepth 3 -type d -print 2>/dev/null | sed -n '1,40p' || true
   exit 1
 fi
 

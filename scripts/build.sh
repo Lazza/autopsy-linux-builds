@@ -52,9 +52,21 @@ mkdir -p "${APPDIR}"
 log "Copying Autopsy ZIP contents into AppDir"
 cp -a "${AUTOPSY_DIST}/." "${APPDIR}/"
 
+# Free multi-GB trees now that AppDir holds the zip + jars are installed.
+# Keep /usr/local installs (libtsk / JNI) and BUILD_ROOT/jars for swap-libs.
+log "Pruning Sleuth Kit source and Autopsy zip unpack to reclaim disk"
+rm -rf "${BUILD_ROOT}/src" \
+       "${BUILD_ROOT}/autopsy-zip" \
+       "${BUILD_ROOT}/cache/autopsy-"*.zip 2>/dev/null || true
+df -h "${BUILD_ROOT}" 2>/dev/null || df -h || true
+
 bash "${SCRIPT_DIR}/swap-libs.sh"
 bash "${SCRIPT_DIR}/strip-windows.sh"
 bash "${SCRIPT_DIR}/bundle-runtime.sh"
+
+# Drop downloaded JDK caches after they are copied into AppDir.
+rm -rf "${BUILD_ROOT}/cache" || true
+
 bash "${SCRIPT_DIR}/check-glibc.sh"
 bash "${SCRIPT_DIR}/package-appimage.sh"
 
@@ -68,26 +80,14 @@ log "Build finished in ${ELAPSED}s ($((ELAPSED / 60))m $((ELAPSED % 60))s)"
 APPIMAGE_PATH="$(cat "${BUILD_ROOT}/appimage_path.txt")"
 log "Artifact: ${APPIMAGE_PATH}"
 
+# Basic post-package checks (avoid --appimage-extract: it doubles disk use ~1GB+)
 file "${APPIMAGE_PATH}"
 export APPIMAGE_EXTRACT_AND_RUN=1
 if "${APPDIR}/jre/bin/java" -version; then
   log "Bundled java -version OK"
 fi
-
-SMOKE_DIR="${BUILD_ROOT}/smoke"
-rm -rf "${SMOKE_DIR}"
-mkdir -p "${SMOKE_DIR}"
-(
-  cd "${SMOKE_DIR}"
-  if "${APPIMAGE_PATH}" --appimage-extract >/dev/null 2>&1; then
-    log "AppImage --appimage-extract succeeded"
-    test -x squashfs-root/AppRun
-    test -x squashfs-root/jre/bin/java
-    squashfs-root/jre/bin/java -version
-  else
-    log "WARNING: --appimage-extract failed; checking file magic only"
-    file "${APPIMAGE_PATH}" | grep -qi appimage
-  fi
-)
+file "${APPIMAGE_PATH}" | grep -qi appimage
+rm -rf "${APPDIR}" || true
+df -h || true
 
 log "=== SUCCESS: ${APPIMAGE_PATH} ==="

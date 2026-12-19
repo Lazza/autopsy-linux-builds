@@ -176,7 +176,7 @@ done
 
 # NetBeans ant may write to build/ or dist with different names; locate it.
 if [[ -z "${CASEUCO_JAR}" ]]; then
-  CASEUCO_JAR="$(find case-uco/java -name "sleuthkit-caseuco*.jar" -o -name "*caseuco*.jar" 2>/dev/null | head -1 || true)"
+  CASEUCO_JAR="$(find case-uco/java \( -name "sleuthkit-caseuco*.jar" -o -name "*caseuco*.jar" \) -print -quit 2>/dev/null || true)"
 fi
 
 if [[ -z "${CASEUCO_JAR}" || ! -f "${CASEUCO_JAR}" ]]; then

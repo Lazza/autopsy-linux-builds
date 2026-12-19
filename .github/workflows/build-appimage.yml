@@ -55,7 +55,7 @@ jobs:
         id: start
         run: |
           set -euo pipefail
-          mkdir -p out timings
+          mkdir -p out timings build
           START_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           START_ROME="$(TZ=Europe/Rome date +%Y-%m-%dT%H:%M:%S%z)"
           START_EPOCH="$(date +%s)"
@@ -68,12 +68,37 @@ jobs:
           echo "Build start UTC:  ${START_UTC}"
           echo "Build start Rome: ${START_ROME}"
 
+      # amd64 GH runners hit ENOSPC with docker overlay + TSK + Autopsy zip +
+      # Temurin + AppDir. Free large unused preinstalled toolchains first.
+      - name: Free runner disk space
+        run: |
+          set -euo pipefail
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules \
+            /usr/local/share/powershell \
+            /usr/share/miniconda \
+            /usr/share/az_* \
+            || true
+          sudo docker system prune -af || true
+          sudo apt-get clean || true
+          df -h
+
       - name: Build inside ubuntu:22.04 (glibc 2.35)
         run: |
           set -euo pipefail
           chmod +x scripts/*.sh
           # Job runs on ubuntu-24.04 / ubuntu-24.04-arm; compile inside ubuntu:22.04
           # so shipped natives stay on glibc 2.35. No sudo inside the container.
+          # Bind-mount /build onto the workspace so peak disk use is visible and
+          # pruneable on the host (avoids opaque docker overlay growth).
           docker run --rm \
             --user root \
             -e ARCH="${ARCH}" \
@@ -82,19 +107,25 @@ jobs:
             -e APPIMAGE_EXTRACT_AND_RUN=1 \
             -e DEBIAN_FRONTEND=noninteractive \
             -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${GITHUB_WORKSPACE}/build:/build" \
             -v "${GITHUB_WORKSPACE}/out:/out" \
             -v "${GITHUB_WORKSPACE}/timings:/timings" \
             -w /src \
             ubuntu:22.04 \
             bash -lc '
               set -euo pipefail
+              df -h
               ./scripts/build.sh
               # Copy timing/metadata files the scripts wrote under /build
               cp -f /build/build_*.txt /timings/ 2>/dev/null || true
               cp -f /build/appimage_path.txt /timings/ 2>/dev/null || true
               cp -f /build/ci_*.txt /timings/ 2>/dev/null || true
               ls -lh /out
+              df -h
             '
+          # Drop intermediate build tree after the AppImage is in out/
+          rm -rf "${GITHUB_WORKSPACE}/build" || true
+          df -h
 
       - name: Record wall-clock end and summarize
         if: always()
