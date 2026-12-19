@@ -86,36 +86,37 @@ fi
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 
-# Ship one markdown pointer per major bundled component (name, version, URL).
-# Versions come from versions.env so workflow overrides stay consistent.
+# Copy the same component notes shipped in licenses/. Versions come from
+# versions.env so workflow overrides stay consistent with the AppImage.
 OPENJDK_DISPLAY_VERSION="${OPENJDK_FULL_VERSION/_/+}"
 rm -rf "${APPDIR}/usr/share/licenses"
 mkdir -p "${APPDIR}/usr/share/licenses"
-write_component_note() {
+copy_component_note() {
   local file="$1"
-  local name="$2"
-  local version="$3"
-  local url="$4"
-  printf '%s\n\nVersion: %s\n\n%s\n' "${name}" "${version}" "${url}" > "${file}"
+  local version="$2"
+  local src="${REPO_ROOT}/licenses/${file}"
+  local dest="${APPDIR}/usr/share/licenses/${file}"
+  if [[ ! -f "${src}" ]]; then
+    echo "ERROR: missing component note ${src}" >&2
+    exit 1
+  fi
+  cp -f "${src}" "${dest}"
+  sed -i "s/^- Version: .*/- Version: ${version}/" "${dest}"
 }
-write_component_note "${APPDIR}/usr/share/licenses/Autopsy.md" \
-  "Autopsy" "${AUTOPSY_VERSION}" "https://github.com/sleuthkit/autopsy"
-write_component_note "${APPDIR}/usr/share/licenses/SleuthKit.md" \
-  "Sleuth Kit" "${SLEUTHKIT_VERSION}" "https://github.com/sleuthkit/sleuthkit"
-write_component_note "${APPDIR}/usr/share/licenses/OpenJDK.md" \
-  "Eclipse Temurin OpenJDK" "${OPENJDK_DISPLAY_VERSION}" "https://adoptium.net/"
-write_component_note "${APPDIR}/usr/share/licenses/OpenJFX.md" \
-  "OpenJFX" "${OPENJFX_VERSION}" "https://openjfx.io/"
-if [[ -x "${APPDIR}/usr/bin/photorec" ]]; then
-  write_component_note "${APPDIR}/usr/share/licenses/PhotoRec.md" \
-    "PhotoRec (testdisk)" "Ubuntu 22.04 testdisk package" \
-    "https://www.cgsecurity.org/wiki/PhotoRec"
+copy_component_note Autopsy.md "${AUTOPSY_VERSION}"
+copy_component_note SleuthKit.md "${SLEUTHKIT_VERSION}"
+copy_component_note OpenJDK.md "${OPENJDK_DISPLAY_VERSION}"
+copy_component_note OpenJFX.md "${OPENJFX_VERSION}"
+copy_component_note Solr.md "${SOLR_VERSION}"
+copy_component_note Tika.md "${TIKA_VERSION}"
+copy_component_note NetBeans.md "${NETBEANS_VERSION}"
+if [[ -x "${APPDIR}/usr/bin/photorec" || -x "${APPDIR}/usr/bin/testdisk" ]]; then
+  copy_component_note Testdisk.md "${TESTDISK_VERSION}"
 fi
 if [[ -x "${APPDIR}/usr/bin/perl" ]]; then
-  write_component_note "${APPDIR}/usr/share/licenses/Perl.md" \
-    "Perl" "Ubuntu 22.04 perl package" "https://www.perl.org/"
+  copy_component_note Perl.md "${PERL_VERSION}"
 fi
-log "Wrote component notes under usr/share/licenses/"
+log "Copied component notes under usr/share/licenses/"
 
 OUT_NAME="Autopsy-${AUTOPSY_VERSION}-${ARCH}.AppImage"
 OUT_PATH="${OUT_DIR}/${OUT_NAME}"
