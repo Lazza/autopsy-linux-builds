@@ -168,10 +168,7 @@ copy_component_note OpenJFX.md "${OPENJFX_VERSION}"
 copy_component_note Solr.md "${SOLR_VERSION}"
 copy_component_note Tika.md "${TIKA_VERSION}"
 copy_component_note NetBeans.md "${NETBEANS_VERSION}"
-# Both AppImages keep the 9.20 Java classes. arm64 also ships the 23.01-2.2
-# native, so the rewritten Version line must name both.
-SEVENZIPJBINDING_NOTE_VERSION="${SEVENZIPJBINDING_VERSION} and arm64 native ${SEVENZIPJBINDING_ARM64_NATIVE_VERSION}"
-copy_component_note SevenZipJBinding.md "${SEVENZIPJBINDING_NOTE_VERSION}"
+copy_component_note SevenZipJBinding.md "${SEVENZIPJBINDING_VERSION}"
 if [[ -x "${APPDIR}/usr/bin/photorec" || -x "${APPDIR}/usr/bin/testdisk" ]]; then
   copy_component_note Testdisk.md "${TESTDISK_VERSION}"
 fi

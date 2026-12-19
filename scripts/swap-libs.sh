@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replace zip Sleuth Kit jars with source-built jars; ensure JNI path;
 # on arm64 install aarch64 OpenJFX natives under Autopsy ea2-linux jar names;
-# on arm64 install an aarch64 7-Zip-JBinding native Autopsy 9.20 will select.
+# install 7-Zip-JBinding 23.01-2.2 under the classpath names Autopsy loads.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -134,23 +134,26 @@ rm -f "${EXT_DIR}"/javafx-*-win.jar "${EXT_DIR}"/javafx-*-mac.jar \
       "${EXT_DIR}"/javafx-*-mac-aarch64.jar 2>/dev/null || true
 
 # 7-Zip-JBinding: Autopsy loads ext/sevenzipjbinding.jar and
-# ext/sevenzipjbinding-AllPlatforms.jar. The ZIP ships 9.20-2.00beta.
-# SevenZip.getPlatformBestMatch() returns the only platform when the list
-# has one entry; otherwise it requires an exact Linux-${os.arch} name.
-# aarch64 therefore does not match a Linux-arm64 folder inside a
-# multi-platform jar. amd64 keeps the official jars. arm64 replaces the
-# AllPlatforms jar with the single-platform linux-arm64 native jar and
-# leaves the 9.20 Java jar in place.
+# ext/sevenzipjbinding-AllPlatforms.jar. The ZIP ships 9.20, which has no
+# aarch64 native. Both architectures get the 23.01-2.2 pair under those
+# same classpath names. 23.01 maps os.arch=amd64 to Linux-amd64 and
+# os.arch=aarch64 to Linux-arm64.
 SZ_JAVA_JAR="${EXT_DIR}/sevenzipjbinding.jar"
 SZ_PLATFORM_JAR="${EXT_DIR}/sevenzipjbinding-AllPlatforms.jar"
-if [[ ! -f "${SZ_JAVA_JAR}" || ! -f "${SZ_PLATFORM_JAR}" ]]; then
-  echo "ERROR: missing sevenzipjbinding jars under ${EXT_DIR}" >&2
-  exit 1
-fi
+SZ_JAVA_SRC="sevenzipjbinding-${SEVENZIPJBINDING_VERSION}.jar"
+SZ_PLATFORM_SRC="sevenzipjbinding-all-platforms-${SEVENZIPJBINDING_VERSION}.jar"
+SZ_MAVEN="https://repo1.maven.org/maven2/net/sf/sevenzipjbinding"
+download "${SZ_MAVEN}/sevenzipjbinding/${SEVENZIPJBINDING_VERSION}/${SZ_JAVA_SRC}" "${CACHE}/${SZ_JAVA_SRC}"
+download "${SZ_MAVEN}/sevenzipjbinding-all-platforms/${SEVENZIPJBINDING_VERSION}/${SZ_PLATFORM_SRC}" "${CACHE}/${SZ_PLATFORM_SRC}"
+echo "${SEVENZIPJBINDING_JAVA_SHA256}  ${CACHE}/${SZ_JAVA_SRC}" | sha256sum -c
+echo "${SEVENZIPJBINDING_ALLPLATFORMS_SHA256}  ${CACHE}/${SZ_PLATFORM_SRC}" | sha256sum -c
+cp -f "${CACHE}/${SZ_JAVA_SRC}" "${SZ_JAVA_JAR}"
+cp -f "${CACHE}/${SZ_PLATFORM_SRC}" "${SZ_PLATFORM_JAR}"
 if ! unzip -p "${SZ_JAVA_JAR}" META-INF/MANIFEST.MF | grep -q "Implementation-Version: ${SEVENZIPJBINDING_VERSION}"; then
   echo "ERROR: ${SZ_JAVA_JAR} is not 7-Zip-JBinding ${SEVENZIPJBINDING_VERSION}" >&2
   exit 1
 fi
+log "Installed 7-Zip-JBinding ${SEVENZIPJBINDING_VERSION} as $(basename "${SZ_JAVA_JAR}") and $(basename "${SZ_PLATFORM_JAR}")"
 
 check_sevenzip_native() {
   local jar="$1"
@@ -176,26 +179,15 @@ check_sevenzip_native() {
   log "Classpath $(basename "${jar}") ${member} matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
 }
 
-if [[ "${ARCH}" == "arm64" ]]; then
-  SZ_ARM_JAR="sevenzipjbinding-linux-arm64-${SEVENZIPJBINDING_ARM64_NATIVE_VERSION}.jar"
-  SZ_ARM_URL="https://repo1.maven.org/maven2/net/sf/sevenzipjbinding/sevenzipjbinding-linux-arm64/${SEVENZIPJBINDING_ARM64_NATIVE_VERSION}/${SZ_ARM_JAR}"
-  download "${SZ_ARM_URL}" "${CACHE}/${SZ_ARM_JAR}"
-  echo "${SEVENZIPJBINDING_ARM64_NATIVE_SHA256}  ${CACHE}/${SZ_ARM_JAR}" | sha256sum -c
-  # One platform entry makes 9.20 select Linux-arm64 even though os.arch is aarch64.
-  platform_count="$(unzip -p "${CACHE}/${SZ_ARM_JAR}" sevenzipjbinding-platforms.properties | grep -c '^platform\.' || true)"
-  if [[ "${platform_count}" != "1" ]] \
-    || ! unzip -p "${CACHE}/${SZ_ARM_JAR}" sevenzipjbinding-platforms.properties | grep -qx 'platform.1=Linux-arm64'; then
-    echo "ERROR: ${SZ_ARM_JAR} is not a single Linux-arm64 platform jar" >&2
-    unzip -p "${CACHE}/${SZ_ARM_JAR}" sevenzipjbinding-platforms.properties >&2 || true
+case "${ARCH}" in
+  amd64) SZ_NATIVE_MEMBER="Linux-amd64/lib7-Zip-JBinding.so" ;;
+  arm64) SZ_NATIVE_MEMBER="Linux-arm64/lib7-Zip-JBinding.so" ;;
+  *)
+    echo "ERROR: no 7-Zip-JBinding native mapped for ARCH=${ARCH}" >&2
     exit 1
-  fi
-  cp -f "${CACHE}/${SZ_ARM_JAR}" "${SZ_PLATFORM_JAR}"
-  log "Installed ${SZ_ARM_JAR} as $(basename "${SZ_PLATFORM_JAR}")"
-  check_sevenzip_native "${SZ_PLATFORM_JAR}" "Linux-arm64/lib7-Zip-JBinding.so"
-else
-  log "amd64: keeping zip 7-Zip-JBinding ${SEVENZIPJBINDING_VERSION} jars"
-  check_sevenzip_native "${SZ_PLATFORM_JAR}" "Linux-amd64/lib7-Zip-JBinding.so"
-fi
+    ;;
+esac
+check_sevenzip_native "${SZ_PLATFORM_JAR}" "${SZ_NATIVE_MEMBER}"
 
 chmod a+x "${APPDIR}/bin/autopsy" || true
 chmod -R a+x "${APPDIR}/autopsy/solr/bin" 2>/dev/null || true
