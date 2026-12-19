@@ -38,48 +38,88 @@ sed -e "s|@AUTOPSY_VERSION@|${AUTOPSY_VERSION}|g" \
 mkdir -p "${APPDIR}/usr/share/applications"
 cp -f "${APPDIR}/autopsy.desktop" "${APPDIR}/usr/share/applications/autopsy.desktop"
 
-# Icon (prefer Autopsy branding; fall back to a generated PNG)
-write_fallback_icon() {
-  python3 - "${APPDIR}/autopsy.png" <<'PY'
-import struct, zlib, pathlib, sys
-def chunk(tag, data):
-    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-w = h = 64
-rgb = (0x1A, 0x3A, 0x5C)
-raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
-data = (
-    b"\x89PNG\r\n\x1a\n"
-    + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-    + chunk(b"IDAT", zlib.compress(raw))
-    + chunk(b"IEND", b"")
-)
-pathlib.Path(sys.argv[1]).write_bytes(data)
-PY
-}
-
-mkdir -p "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
-ICON_SRC=""
-for candidate in \
-  "${BUILD_ROOT}/src/autopsy/branding/core/core.jar/org/netbeans/core/startup/frame48.gif" \
-  "${BUILD_ROOT}/src/autopsy/icons/frame48.gif" \
-  "${APPDIR}/icon.ico"
-do
-  if [[ -f "${candidate}" ]]; then
-    ICON_SRC="${candidate}"
-    break
-  fi
-done
-
-if [[ -n "${ICON_SRC}" ]] && command -v convert >/dev/null 2>&1; then
-  convert "${ICON_SRC}" "${APPDIR}/autopsy.png" 2>/dev/null || write_fallback_icon
-elif [[ -n "${ICON_SRC}" ]] && command -v rsvg-convert >/dev/null 2>&1 && [[ "${ICON_SRC}" == *.svg ]]; then
-  rsvg-convert -w 256 -h 256 "${ICON_SRC}" -o "${APPDIR}/autopsy.png" || write_fallback_icon
-else
-  write_fallback_icon
+# Official Autopsy icon from sleuthkit/autopsy develop. AppImage tooling needs PNG.
+ICON_ICO_URL="https://raw.githubusercontent.com/sleuthkit/autopsy/develop/icons/icon.ico"
+ICON_ICO="${BUILD_ROOT}/cache/autopsy-icon.ico"
+if [[ ! -f "${ICON_ICO}" ]]; then
+  log "Downloading Autopsy icon from ${ICON_ICO_URL}"
+  curl -fsSL -o "${ICON_ICO}.partial" "${ICON_ICO_URL}"
+  mv "${ICON_ICO}.partial" "${ICON_ICO}"
 fi
 
+python3 - "${ICON_ICO}" "${APPDIR}/autopsy.png" <<'PY'
+import struct, sys, zlib
+from pathlib import Path
+
+def png_chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+
+def write_png(path, width, height, rgba):
+    raw = b"".join(b"\x00" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    Path(path).write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+        + png_chunk(b"IDAT", zlib.compress(raw, 9))
+        + png_chunk(b"IEND", b"")
+    )
+
+ico_path, png_path = sys.argv[1], sys.argv[2]
+data = Path(ico_path).read_bytes()
+if len(data) < 6:
+    raise SystemExit(f"icon file too small: {ico_path}")
+reserved, typ, count = struct.unpack_from("<HHH", data, 0)
+if reserved != 0 or typ != 1 or count < 1:
+    raise SystemExit(f"not a Windows icon: {ico_path}")
+
+best = None
+entry_off = 6
+for _ in range(count):
+    width, height, _colors, _res, _planes, bpp, size, offset = struct.unpack_from("<BBBBHHII", data, entry_off)
+    width = 256 if width == 0 else width
+    height = 256 if height == 0 else height
+    blob = data[offset:offset + size]
+    if len(blob) != size:
+        raise SystemExit(f"truncated icon entry in {ico_path}")
+    if best is None or width * height > best[0]:
+        best = (width * height, width, height, bpp, blob)
+    entry_off += 16
+
+_area, width, height, bpp, blob = best
+if blob.startswith(b"\x89PNG\r\n\x1a\n"):
+    Path(png_path).write_bytes(blob)
+    raise SystemExit(0)
+
+header_size, bi_width, bi_height, planes, bitcount = struct.unpack_from("<IiiHH", blob, 0)
+if header_size < 40 or planes != 1 or bitcount != 32 or bi_width != width:
+    raise SystemExit(f"unsupported icon DIB in {ico_path}")
+xor_height = abs(bi_height) // 2 if abs(bi_height) == height * 2 else abs(bi_height)
+if xor_height != height:
+    raise SystemExit(f"unexpected icon height in {ico_path}")
+
+row = width * 4
+rgba = bytearray()
+for y in range(height - 1, -1, -1):
+    start = header_size + y * row
+    row_bytes = blob[start:start + row]
+    if len(row_bytes) != row:
+        raise SystemExit(f"truncated icon pixels in {ico_path}")
+    for x in range(width):
+        blue, green, red, alpha = row_bytes[x * 4:(x + 1) * 4]
+        rgba.extend((red, green, blue, alpha))
+write_png(png_path, width, height, bytes(rgba))
+PY
+
+ICON_PNG_INFO="$(file "${APPDIR}/autopsy.png")"
+if [[ ! -s "${APPDIR}/autopsy.png" || "${ICON_PNG_INFO}" != *"PNG image data"* ]]; then
+  echo "ERROR: failed to convert official Autopsy icon to PNG" >&2
+  echo "${ICON_PNG_INFO}" >&2
+  exit 1
+fi
+
+mkdir -p "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
+log "Installed Autopsy icon from ${ICON_ICO_URL}"
 
 # Fail the job if the OpenJFX jar Autopsy loads is missing or wrong-arch.
 OPENJFX_AUTOPSY_VERSION="${OPENJFX_ARTIFACT_VERSION//+/}"
