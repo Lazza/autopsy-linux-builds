@@ -61,8 +61,6 @@ rm -rf "${BUILD_ROOT}/src" \
 df -h "${BUILD_ROOT}" 2>/dev/null || df -h || true
 
 bash "${SCRIPT_DIR}/swap-libs.sh"
-python3 "${SCRIPT_DIR}/patch-ingest-defaults.py" \
-  "${APPDIR}/autopsy/modules/org-sleuthkit-autopsy-core.jar"
 bash "${SCRIPT_DIR}/strip-windows.sh"
 bash "${SCRIPT_DIR}/bundle-runtime.sh"
 
