@@ -23,9 +23,7 @@ Pinned in [`config/versions.env`](config/versions.env):
 - OpenJDK **17.0.21.1+2** (Temurin)
 - OpenJFX **17.0.14-ea+2** (Autopsy CoreLibs pin)
 - Apache Solr **8.11.1**, Apache Tika **3.0.0**, Apache NetBeans **15**
-- Testdisk **7.1**, libewf **20140807**, AFFLIB **3.7.19**
-- libvhdi **20210425**, libvmdk **20200926**, libvslvm **20181227**, libbfio **20170123**
-- libheif **1.12.0**, libde265 **1.0.8**, PostgreSQL **14.25**, Perl **5.34.0**
+- Testdisk **7.1**, Perl **5.34.0**
 
 ## How to build (GitHub Actions)
 

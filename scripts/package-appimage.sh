@@ -111,15 +111,6 @@ write_component_license Solr.md "Apache Solr" "${SOLR_VERSION}" "https://solr.ap
 write_component_license Tika.md "Apache Tika" "${TIKA_VERSION}" "https://tika.apache.org"
 write_component_license NetBeans.md "Apache NetBeans" "${NETBEANS_VERSION}" "https://netbeans.apache.org"
 write_component_license Testdisk.md "Testdisk" "${TESTDISK_VERSION}" "https://www.cgsecurity.org/wiki/TestDisk"
-write_component_license Libewf.md "libewf" "${LIBEWF_VERSION}" "https://github.com/libyal/libewf"
-write_component_license Afflib.md "AFFLIB" "${AFFLIB_VERSION}" "https://github.com/sshock/AFFLIBv3"
-write_component_license Libvhdi.md "libvhdi" "${LIBVHDI_VERSION}" "https://github.com/libyal/libvhdi"
-write_component_license Libvmdk.md "libvmdk" "${LIBVMDK_VERSION}" "https://github.com/libyal/libvmdk"
-write_component_license Libvslvm.md "libvslvm" "${LIBVSLVM_VERSION}" "https://github.com/libyal/libvslvm"
-write_component_license Libbfio.md "libbfio" "${LIBBFIO_VERSION}" "https://github.com/libyal/libbfio"
-write_component_license Libheif.md "libheif" "${LIBHEIF_VERSION}" "https://github.com/strukturag/libheif"
-write_component_license Libde265.md "libde265" "${LIBDE265_VERSION}" "https://github.com/strukturag/libde265"
-write_component_license PostgreSQL.md "PostgreSQL" "${POSTGRESQL_VERSION}" "https://www.postgresql.org"
 write_component_license Perl.md "Perl" "${PERL_VERSION}" "https://www.perl.org"
 
 
