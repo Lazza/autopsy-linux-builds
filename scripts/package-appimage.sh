@@ -81,6 +81,36 @@ fi
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/autopsy.png"
 cp -f "${APPDIR}/autopsy.png" "${APPDIR}/.DirIcon"
 
+# Fail the job if the OpenJFX jar Autopsy loads is missing or wrong-arch.
+OPENJFX_AUTOPSY_VERSION="${OPENJFX_ARTIFACT_VERSION//+/}"
+GRAPHICS_NATIVE="${APPDIR}/autopsy/modules/ext/javafx-graphics-${OPENJFX_AUTOPSY_VERSION}-linux.jar"
+if [[ ! -f "${GRAPHICS_NATIVE}" ]]; then
+  echo "ERROR: missing Autopsy OpenJFX jar ${GRAPHICS_NATIVE}" >&2
+  exit 1
+fi
+TMP_SO="$(mktemp -d)"
+unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
+  || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "*/libglass.so" 2>/dev/null \
+  || true
+SO_FILE="$(find "${TMP_SO}" -name "libglass.so" -print -quit 2>/dev/null || true)"
+if [[ -z "${SO_FILE}" ]]; then
+  echo "ERROR: ${GRAPHICS_NATIVE} does not contain libglass.so" >&2
+  rm -rf "${TMP_SO}"
+  exit 1
+fi
+SO_FILE_OUT="$(file "${SO_FILE}")"
+if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
+  echo "ERROR: ${GRAPHICS_NATIVE} libglass.so does not match ARCH=${ARCH}" >&2
+  echo "${SO_FILE_OUT}" >&2
+  rm -rf "${TMP_SO}"
+  exit 1
+fi
+rm -rf "${TMP_SO}"
+if ! grep -q 'SOLR_LOGS_DIR' "${APPDIR}/AppRun" || ! grep -q 'SOLR_PID_DIR' "${APPDIR}/AppRun"; then
+  echo "ERROR: AppRun is missing writable Solr log/pid paths" >&2
+  exit 1
+fi
+
 # Ship the same component markdown files kept in the repository.
 mkdir -p "${APPDIR}/usr/share/licenses"
 # Drop any leftover license-text trees from older packaging layouts.

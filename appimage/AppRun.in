@@ -14,6 +14,11 @@ if [[ -d "${APPDIR}/usr/lib" ]]; then
   export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 fi
 
+# Solr writes logs and a pid file; a FUSE-mounted AppImage is read-only.
+export SOLR_LOGS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy-appimage/solr-logs"
+export SOLR_PID_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy-appimage/solr-pid"
+mkdir -p "$SOLR_LOGS_DIR" "$SOLR_PID_DIR"
+
 # NetBeans-based launcher reads jdkhome from etc/autopsy.conf (set to "jre")
 cd "${APPDIR}"
 

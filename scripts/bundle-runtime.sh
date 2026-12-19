@@ -40,58 +40,70 @@ tar -xzf "${JDK_TGZ}" -C "${APPDIR}/jre" --strip-components=1
 rm -f "${JDK_TGZ}" || true
 "${APPDIR}/jre/bin/java" -version
 
-# --- OpenJFX 17 classifier jars (architecture-correct) ---
-# Autopsy loads these from autopsy/modules/ext/. Replace any wrong-arch jars.
+# --- OpenJFX 17 jars under the names Autopsy CoreLibs loads ---
+# Maven uses 17.0.14-ea+2; Autopsy strips '+' and loads javafx-*-17.0.14-ea2*.jar.
+# On arm64 the aarch64 natives must be installed as javafx-<module>-17.0.14-ea2-linux.jar.
 EXT_DIR="${APPDIR}/autopsy/modules/ext"
 mkdir -p "${EXT_DIR}"
 
 JFX_MODULES=(base controls fxml graphics media swing web)
 MAVEN_BASE="https://repo1.maven.org/maven2/org/openjfx"
+OPENJFX_AUTOPSY_VERSION="${OPENJFX_ARTIFACT_VERSION//+/}"
 
 for mod in "${JFX_MODULES[@]}"; do
-  # Platform-independent jar
-  plain="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}.jar"
-  plain_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${plain}"
-  download "${plain_url}" "${CACHE}/${plain}"
-  cp -f "${CACHE}/${plain}" "${EXT_DIR}/${plain}"
+  # Platform-independent jar, copied onto Autopsy's ea2 name.
+  maven_plain="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}.jar"
+  autopsy_plain="javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}.jar"
+  plain_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${maven_plain}"
+  download "${plain_url}" "${CACHE}/${maven_plain}"
+  cp -f "${CACHE}/${maven_plain}" "${EXT_DIR}/${autopsy_plain}"
 
-  # Native classifier jar
-  native="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
-  native_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${native}"
-  download "${native_url}" "${CACHE}/${native}"
-  cp -f "${CACHE}/${native}" "${EXT_DIR}/${native}"
+  # Native classifier: download the arch-correct Maven jar, then install it
+  # under Autopsy's javafx-<module>-<ea2>-linux.jar Class-Path name.
+  maven_native="javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
+  autopsy_native="javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}-linux.jar"
+  native_url="${MAVEN_BASE}/javafx-${mod}/${OPENJFX_ARTIFACT_VERSION}/${maven_native}"
+  download "${native_url}" "${CACHE}/${maven_native}"
+  cp -f "${CACHE}/${maven_native}" "${EXT_DIR}/${autopsy_native}"
 
-  # Remove conflicting classifiers that Autopsy may have downloaded.
-  # Keep the one for this arch; drop other linux* variants with wrong arch.
-  if [[ "${ARCH}" == "arm64" ]]; then
-    rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux.jar" || true
-  else
-    rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux-aarch64.jar" || true
-  fi
-  # Drop Windows/mac classifier jars from the AppImage to save space.
-  rm -f "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-win.jar" \
+  # Drop names Autopsy does not load, plus other OS classifiers.
+  rm -f "${EXT_DIR}/${maven_plain}" \
+        "${EXT_DIR}/${maven_native}" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}-linux-aarch64.jar" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux.jar" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-linux-aarch64.jar" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}-win.jar" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_AUTOPSY_VERSION}-mac.jar" \
+        "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-win.jar" \
         "${EXT_DIR}/javafx-${mod}-${OPENJFX_ARTIFACT_VERSION}-mac.jar" || true
 done
 
-# Spot-check that a native .so inside the graphics classifier matches ARCH.
-GRAPHICS_NATIVE="${CACHE}/javafx-graphics-${OPENJFX_ARTIFACT_VERSION}-${JFX_CLASSIFIER}.jar"
+# CI must fail unless the jar Autopsy loads contains libglass.so for this ARCH.
+# On arm64 that means javafx-graphics-17.0.14-ea2-linux.jar holds aarch64 libglass.so.
+GRAPHICS_NATIVE="${EXT_DIR}/javafx-graphics-${OPENJFX_AUTOPSY_VERSION}-linux.jar"
+if [[ ! -f "${GRAPHICS_NATIVE}" ]]; then
+  echo "ERROR: missing Autopsy OpenJFX jar ${GRAPHICS_NATIVE}" >&2
+  exit 1
+fi
 TMP_SO="$(mktemp -d)"
 unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "libglass.so" 2>/dev/null \
-  || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "**/libglass.so" 2>/dev/null \
+  || unzip -qo "${GRAPHICS_NATIVE}" -d "${TMP_SO}" "*/libglass.so" 2>/dev/null \
   || true
-SO_FILE="$(find "${TMP_SO}" -name "libglass.so" | head -1 || true)"
-if [[ -n "${SO_FILE}" ]]; then
-  SO_FILE_OUT="$(file "${SO_FILE}")"
-  echo "${SO_FILE_OUT}"
-  if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
-    echo "ERROR: OpenJFX libglass.so does not match ARCH=${ARCH}" >&2
-    echo "${SO_FILE_OUT}" >&2
-    exit 1
-  fi
-  log "OpenJFX libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
-else
-  log "WARNING: could not extract libglass.so for arch check"
+SO_FILE="$(find "${TMP_SO}" -name "libglass.so" -print -quit 2>/dev/null || true)"
+if [[ -z "${SO_FILE}" ]]; then
+  echo "ERROR: could not extract libglass.so from ${GRAPHICS_NATIVE}" >&2
+  rm -rf "${TMP_SO}"
+  exit 1
 fi
+SO_FILE_OUT="$(file "${SO_FILE}")"
+echo "${SO_FILE_OUT}"
+if ! elf_matches_arch "${SO_FILE_OUT}" "${ARCH}"; then
+  echo "ERROR: ${GRAPHICS_NATIVE} libglass.so does not match ARCH=${ARCH}" >&2
+  echo "${SO_FILE_OUT}" >&2
+  rm -rf "${TMP_SO}"
+  exit 1
+fi
+log "OpenJFX ${GRAPHICS_NATIVE##*/} libglass.so matches ARCH=${ARCH} ($(elf_machine "${ARCH}"))"
 rm -rf "${TMP_SO}"
 
 # --- Bundle forensic / runtime shared libraries needed by libtsk_jni ---

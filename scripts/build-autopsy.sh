@@ -93,15 +93,9 @@ PY
 
 patch_corelibs_jna
 
-# On arm64, rewrite CoreLibs ivy.xml so OpenJFX classifier jars match aarch64.
-# Autopsy upstream only requests linux/mac/win; linux is x86_64.
-if [[ "${ARCH}" == "arm64" ]]; then
-  if grep -q 'e:classifier="linux"' "${IVY_XML}" && ! grep -q 'linux-aarch64' "${IVY_XML}"; then
-    log "Patching CoreLibs/ivy.xml to use linux-aarch64 OpenJFX classifiers"
-    sed -i 's/e:classifier="linux"/e:classifier="linux-aarch64"/g' "${IVY_XML}"
-  fi
-fi
-
+# Keep CoreLibs ivy.xml classifiers as Autopsy ships them (`linux`).
+# Autopsy's Class-Path loads javafx-*-ea2-linux.jar. On arm64,
+# bundle-runtime.sh installs the aarch64 natives under those names.
 log "Building Autopsy (ant build-zip)"
 # Non-interactive: set version and release type on the command line.
 ant -Dbuild.type=RELEASE -Dapp.version="${AUTOPSY_VERSION}" build-zip

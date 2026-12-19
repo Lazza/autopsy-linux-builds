@@ -71,6 +71,12 @@ Scripts must not use `sudo` (container runs as root).
   are not class-file major **61**.
 - Sleuth Kit upstream `build-unix.xml` does not install JNI under
   `NATIVELIBS/aarch64/linux/`; `build-sleuthkit.sh` patches that for arm64.
+- Autopsy loads OpenJFX as `javafx-<module>-17.0.14-ea2-linux.jar`. On arm64
+  the aarch64 natives are installed under those names. The build fails unless
+  `javafx-graphics-17.0.14-ea2-linux.jar` contains `libglass.so` for the
+  target architecture.
+- `AppRun` points `SOLR_LOGS_DIR` and `SOLR_PID_DIR` at the user cache so Solr
+  can start from a read-only AppImage mount.
 - Each AppImage ships one markdown file per bundled component under
   `usr/share/licenses/`. Each file lists the component name, the version
   used, the SPDX license identifier, and a clickable lookup URL.
