@@ -168,6 +168,7 @@ copy_component_note OpenJFX.md "${OPENJFX_VERSION}"
 copy_component_note Solr.md "${SOLR_VERSION}"
 copy_component_note Tika.md "${TIKA_VERSION}"
 copy_component_note NetBeans.md "${NETBEANS_VERSION}"
+copy_component_note SevenZipJBinding.md "${SEVENZIPJBINDING_VERSION}"
 if [[ -x "${APPDIR}/usr/bin/photorec" || -x "${APPDIR}/usr/bin/testdisk" ]]; then
   copy_component_note Testdisk.md "${TESTDISK_VERSION}"
 fi
