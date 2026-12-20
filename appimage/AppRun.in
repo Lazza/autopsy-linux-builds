@@ -37,4 +37,6 @@ if [[ ! -x "${APPDIR}/bin/autopsy" ]]; then
   exit 1
 fi
 
-exec "${APPDIR}/bin/autopsy" "$@"
+# Set UI theme and start Autopsy
+export _JAVA_OPTIONS="-Dswing.defaultlaf=com.formdev.flatlaf.FlatLightLaf -Dswing.crossplatformlaf=com.formdev.flatlaf.FlatLightLaf"
+exec "${APPDIR}/bin/autopsy" --cp:p "${APPDIR}/platform/modules/ext/flatlaf-2.4.jar" "$@"
