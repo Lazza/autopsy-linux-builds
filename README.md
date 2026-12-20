@@ -1,4 +1,6 @@
-Autopsy is an open-source digital forensics platform for analyzing disk images, file systems, and other evidence. It is built on The Sleuth Kit and is maintained by Sleuth Kit Labs.
+# Autopsy AppImages for Linux
+
+[Autopsy](https://www.autopsy.com) is an open-source digital forensics platform for analyzing disk images, file systems, and other evidence. It is built on The Sleuth Kit and is maintained by Sleuth Kit Labs.
 
 This repository builds unofficial Linux AppImages of Autopsy for amd64 and arm64. Each AppImage is a single file you can download and run. The builds target glibc 2.35, so they run on Ubuntu 22.04 and other distributions with a compatible C library.
 
