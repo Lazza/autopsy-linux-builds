@@ -180,8 +180,10 @@ bundle_elf_deps() {
   fi
 }
 
-# DT_RPATH is searched for the binary and for libraries it loads, so a direct
-# ./usr/bin/photorec works even when AppRun has not set LD_LIBRARY_PATH.
+# patchelf writes DT_RUNPATH. That path is used for the binary's own NEEDED
+# entries, so a direct ./usr/bin/photorec can find usr/lib without AppRun.
+# Libraries loaded afterwards search their own runpath, which is why each
+# bundled .so also gets $ORIGIN.
 set_appdir_rpath() {
   local elf="$1"
   require_cmd patchelf
@@ -189,15 +191,69 @@ set_appdir_rpath() {
   log "Set rpath on $(basename "${elf}") to \$ORIGIN/../lib"
 }
 
+is_elf_file() {
+  local path="$1"
+  [[ "$(head -c 4 "${path}" 2>/dev/null || true)" == $'\x7fELF' ]]
+}
+
+set_origin_rpath() {
+  local elf="$1"
+  require_cmd patchelf
+  patchelf --set-rpath '$ORIGIN' "${elf}"
+}
+
+# Point an ELF file at usr/lib with a path relative to its own directory.
+set_rpath_to_usr_lib() {
+  local elf="$1"
+  local elfdir rel
+  require_cmd patchelf
+  require_cmd python3
+  elfdir="$(cd "$(dirname "${elf}")" && pwd)"
+  rel="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "${APPDIR}/usr/lib" "${elfdir}")"
+  if [[ "${rel}" == "." ]]; then
+    set_origin_rpath "${elf}"
+  else
+    patchelf --set-rpath "\$ORIGIN/${rel}" "${elf}"
+  fi
+}
+
+stamp_usr_lib_rpaths() {
+  local lib
+  shopt -s nullglob
+  for lib in "${APPDIR}/usr/lib"/*.so "${APPDIR}/usr/lib"/*.so.*; do
+    [[ -f "${lib}" ]] || continue
+    is_elf_file "${lib}" || continue
+    set_origin_rpath "${lib}"
+  done
+  shopt -u nullglob
+  log "Set \$ORIGIN rpath on bundled libraries in usr/lib"
+}
+
 assert_elf_libs_resolve() {
   local elf="$1"
-  local unresolved
-  unresolved="$(env -u LD_LIBRARY_PATH ldd "${elf}" | awk '/not found/ {print}')"
-  if [[ -n "${unresolved}" ]]; then
-    echo "ERROR: ${elf} still has unresolved libraries after bundling:" >&2
-    echo "${unresolved}" >&2
-    exit 1
-  fi
+  local line dep base resolved
+  local appdir_real
+  appdir_real="$(cd "${APPDIR}" && pwd)"
+  while IFS= read -r line; do
+    if [[ "${line}" == *"not found"* ]]; then
+      echo "ERROR: ${elf} still has an unresolved library: ${line}" >&2
+      exit 1
+    fi
+    dep="$(awk '/=>/ {print $3}' <<<"${line}")"
+    [[ -n "${dep}" && -e "${dep}" ]] || continue
+    base="$(basename "${dep}")"
+    if is_host_runtime_lib "${base}"; then
+      continue
+    fi
+    resolved="$(readlink -f "${dep}")"
+    case "${resolved}" in
+      "${appdir_real}"/*) ;;
+      *)
+        echo "ERROR: ${elf} resolved ${base} outside the AppDir: ${dep}" >&2
+        exit 1
+        ;;
+    esac
+  done < <(env -u LD_LIBRARY_PATH ldd "${elf}")
   log "$(basename "${elf}") shared libraries resolve from the AppDir"
 }
 
@@ -209,12 +265,14 @@ fi
 cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
 bundle_elf_deps "${APPDIR}/usr/bin/photorec"
 set_appdir_rpath "${APPDIR}/usr/bin/photorec"
+stamp_usr_lib_rpaths
 assert_elf_libs_resolve "${APPDIR}/usr/bin/photorec"
 log "Bundled photorec"
 if command -v testdisk >/dev/null; then
   cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk"
   bundle_elf_deps "${APPDIR}/usr/bin/testdisk"
   set_appdir_rpath "${APPDIR}/usr/bin/testdisk"
+  stamp_usr_lib_rpaths
   assert_elf_libs_resolve "${APPDIR}/usr/bin/testdisk"
   log "Bundled testdisk"
 fi
@@ -253,10 +311,18 @@ if [[ "${perl_inc_index}" -eq 0 ]]; then
   exit 1
 fi
 
-# XS modules are shared libraries too; copy their non-glibc deps.
+# XS modules are shared libraries too; copy their non-glibc deps and point
+# each module at usr/lib so Digest::MD5 and friends load without the host.
 while IFS= read -r -d '' perl_so; do
   bundle_elf_deps "${perl_so}"
+  set_rpath_to_usr_lib "${perl_so}"
 done < <(find "${APPDIR}/perl" -type f -name '*.so' -print0)
+stamp_usr_lib_rpaths
+assert_elf_libs_resolve "${APPDIR}/usr/lib/autopsy/perl"
+assert_elf_libs_resolve "${APPDIR}/usr/bin/photorec"
+if [[ -x "${APPDIR}/usr/bin/testdisk" ]]; then
+  assert_elf_libs_resolve "${APPDIR}/usr/bin/testdisk"
+fi
 
 cat > "${APPDIR}/usr/bin/perl" <<'EOF'
 #!/usr/bin/env bash
