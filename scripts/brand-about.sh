@@ -37,7 +37,7 @@ credit_href = "https://andrealazzarotto.com"
 credit_html = (
     '<br><br> Linux AppImage by: Andrea Lazzarotto '
     '<a style\\="color: \\#1E2A60;" href\\="https://andrealazzarotto.com">'
-    "www.andrealazzarotto.com</a>"
+    "https://andrealazzarotto.com</a>"
 )
 credit_marker = "Linux AppImage by: Andrea Lazzarotto"
 required_members = (
@@ -98,16 +98,32 @@ def property_value(logical: str) -> str:
     return parts[1] if len(parts) == 2 else ""
 
 
+def strip_existing_credit(value: str) -> str:
+    start = value.find("<br><br> " + credit_marker)
+    if start < 0:
+        start = value.find(credit_marker)
+    if start < 0:
+        return value
+    end = value.find("</a>", start)
+    if end < 0:
+        raise SystemExit("ERROR: existing About credit has no closing </a>")
+    return value[:start] + value[end + len("</a>") :]
+
+
 def insert_credit(value: str, member: str) -> str:
-    if credit_marker in value and credit_href in value:
+    if credit_html in value:
         if not value.rstrip().endswith("</div>"):
             raise SystemExit(f"ERROR: {member} LBL_Copyright already branded but does not end with </div>")
+        if "www.andrealazzarotto.com" in value:
+            raise SystemExit(f"ERROR: {member} LBL_Copyright still shows www.andrealazzarotto.com")
         return value
+    if credit_marker in value:
+        value = strip_existing_credit(value)
     idx = value.rfind("</div>")
     if idx < 0:
         raise SystemExit(f"ERROR: {member} LBL_Copyright has no closing </div>")
     updated = value[:idx] + credit_html + value[idx:]
-    if credit_href not in updated or credit_marker not in updated:
+    if credit_html not in updated:
         raise SystemExit(f"ERROR: failed to insert About credit into {member}")
     if not updated.endswith("</div>"):
         raise SystemExit(f"ERROR: {member} LBL_Copyright lost its closing </div>")
@@ -134,7 +150,7 @@ def patch_bundle(text: str, member: str) -> str | None:
     if not found:
         return None
     patched = "".join(raw_lines)
-    if credit_marker not in patched or credit_href not in patched:
+    if credit_html not in patched or "www.andrealazzarotto.com" in patched:
         raise SystemExit(f"ERROR: {member} is missing the About credit after patching")
     return patched
 
@@ -179,7 +195,7 @@ with zipfile.ZipFile(core_jar) as zf:
         raise SystemExit("ERROR: Core jar member list changed while patching About credit")
     for member in patched_members:
         text = zf.read(member).decode("latin1")
-        if credit_marker not in text or credit_href not in text or "</div>" not in text:
+        if credit_html not in text or "www.andrealazzarotto.com" in text or "</div>" not in text:
             raise SystemExit(f"ERROR: {member} is missing the patched About credit")
         if "org/sleuthkit/autopsy/corecomponents/AboutWindowPanel.class" not in after_names:
             raise SystemExit("ERROR: Core jar lost AboutWindowPanel.class")
