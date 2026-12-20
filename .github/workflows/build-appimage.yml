@@ -160,3 +160,101 @@ jobs:
           path: out/*.AppImage
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download AppImage artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: autopsy-appimage-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERRIDE_AU: ${{ inputs.autopsy_version || '' }}
+          OVERRIDE_SK: ${{ inputs.sleuthkit_version || '' }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${OVERRIDE_AU}" ]]; then
+            sed -i "s/^AUTOPSY_VERSION=.*/AUTOPSY_VERSION=${OVERRIDE_AU}/" config/versions.env
+          fi
+          if [[ -n "${OVERRIDE_SK}" ]]; then
+            sed -i "s/^SLEUTHKIT_VERSION=.*/SLEUTHKIT_VERSION=${OVERRIDE_SK}/" config/versions.env
+          fi
+          # shellcheck disable=SC1091
+          source config/versions.env
+
+          AMD64="Autopsy-${AUTOPSY_VERSION}-amd64.AppImage"
+          ARM64="Autopsy-${AUTOPSY_VERSION}-arm64.AppImage"
+          test -f "dist/${AMD64}"
+          test -f "dist/${ARM64}"
+
+          JOBS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100")"
+          START_RAW="$(jq -r '[.jobs[] | select(.name | startswith("AppImage (")) | .started_at] | min' <<<"${JOBS_JSON}")"
+          END_RAW="$(jq -r '[.jobs[] | select(.name | startswith("AppImage (")) | .completed_at] | max' <<<"${JOBS_JSON}")"
+          if [[ -z "${START_RAW}" || "${START_RAW}" == "null" || -z "${END_RAW}" || "${END_RAW}" == "null" ]]; then
+            echo "ERROR: could not read matrix job start/finish times" >&2
+            exit 1
+          fi
+          START_UTC="$(date -u -d "${START_RAW}" +%Y-%m-%dT%H:%M:%SZ)"
+          START_ROME="$(TZ=Europe/Rome date -d "${START_RAW}" +%Y-%m-%dT%H:%M:%S%z)"
+          END_UTC="$(date -u -d "${END_RAW}" +%Y-%m-%dT%H:%M:%SZ)"
+          END_ROME="$(TZ=Europe/Rome date -d "${END_RAW}" +%Y-%m-%dT%H:%M:%S%z)"
+
+          cat > notes.md <<EOF
+          Unofficial Autopsy AppImages for Linux.
+
+          Autopsy: ${AUTOPSY_VERSION}
+          Sleuth Kit: ${SLEUTHKIT_VERSION}
+          Build started: ${START_UTC} (${START_ROME})
+          Build finished: ${END_UTC} (${END_ROME})
+
+          AppImages:
+          - ${AMD64}
+          - ${ARM64}
+          EOF
+
+          TAG=""
+          while IFS=$'\t' read -r existing_tag existing_name; do
+            [[ -n "${existing_tag}" ]] || continue
+            if [[ "${existing_name}" == "${AUTOPSY_VERSION}" || "${existing_tag}" == "${AUTOPSY_VERSION}" ]]; then
+              TAG="${existing_tag}"
+              break
+            fi
+          done < <(gh release list --limit 200 --json tagName,name --jq '.[] | [.tagName, .name] | @tsv')
+
+          if [[ -n "${TAG}" ]]; then
+            echo "Updating existing release ${TAG} for Autopsy ${AUTOPSY_VERSION}"
+            gh release edit "${TAG}" \
+              --title "${AUTOPSY_VERSION}" \
+              --notes-file notes.md \
+              --target "${GITHUB_SHA}"
+            while IFS= read -r asset; do
+              [[ "${asset}" == *.AppImage ]] || continue
+              gh release delete-asset "${TAG}" "${asset}" --yes
+            done < <(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            gh release upload "${TAG}" "dist/${AMD64}" "dist/${ARM64}"
+          else
+            TAG="${AUTOPSY_VERSION}"
+            echo "Creating release ${TAG}"
+            gh release create "${TAG}" \
+              --title "${AUTOPSY_VERSION}" \
+              --notes-file notes.md \
+              --target "${GITHUB_SHA}" \
+              "dist/${AMD64}" "dist/${ARM64}"
+          fi
+
+          echo "Release title: ${AUTOPSY_VERSION}"
+          gh release view "${TAG}" --json name,tagName,assets --jq '{name, tagName, assets: [.assets[].name]}'
