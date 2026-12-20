@@ -51,6 +51,7 @@ scripts/swap-libs.sh          # TSK jars + OpenJFX arch swap
 scripts/brand-about.sh        # About window AppImage credit
 scripts/strip-windows.sh
 scripts/bundle-runtime.sh     # Temurin 21 + .so deps
+scripts/patch-regripper-perl.sh  # Recent Activity uses AppImage perl
 scripts/package-appimage.sh
 scripts/check-glibc.sh
 patches/sleuthkit/
@@ -78,8 +79,8 @@ Scripts must not use `sudo` (container runs as root).
 - Each AppImage bundles Temurin OpenJDK 21, so the host does not need a system Java install.
 - On arm64, the OpenJFX libraries from the ZIP are replaced with aarch64 natives, installed under the `javafx-*-17.0.14-ea2-linux.jar` names Autopsy loads.
 - The 7-Zip binding used by Embedded File Extractor is replaced on both architectures with 7-Zip-JBinding 23.01-2.2. The official ZIP ships 9.20, which has no aarch64 native library. The replacement includes both Linux amd64 and Linux arm64 natives.
-- PhotoRec and TestDisk are shipped inside the AppImage, because Autopsy's Unix setup looks for PhotoRec on the path.
-- Perl and its library are shipped for the Recent Activity module, which uses RegRipper.
+- PhotoRec and TestDisk are shipped inside the AppImage, because Autopsy's Unix setup looks for PhotoRec on the path. Their shared libraries, including `libjpeg.so.8` and `libntfs-3g.so.89`, are copied into `usr/lib`, and the binaries use an `$ORIGIN/../lib` rpath so they load those copies.
+- Perl, `libcrypt.so.1`, and the Perl module directories are shipped for the Recent Activity module, which uses RegRipper. Autopsy 4.23.1 looks for `/usr/bin/perl`, so the Recent Activity jar is patched to search `PATH` first and pick up the AppImage interpreter.
 - Native libraries needed by Sleuth Kit, including those for EWF, AFF, VMDK, and VHDI images, are bundled so the AppImage does not depend on the host packages.
 - Windows-only programs and libraries from the official ZIP are removed.
 - AppRun writes Solr logs and the Solr pid file under `~/.cache/autopsy/`, because the AppImage filesystem is read-only.

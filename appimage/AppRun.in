@@ -19,6 +19,16 @@ if [[ -d "${APPDIR}/usr/lib" ]]; then
   export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 fi
 
+# Bundled Perl modules for RegRipper. The usr/bin/perl wrapper also sets this.
+if [[ -f "${APPDIR}/etc/perl5lib.paths" ]]; then
+  perl5lib=""
+  while IFS= read -r rel; do
+    [[ -n "${rel}" ]] || continue
+    perl5lib="${perl5lib:+${perl5lib}:}${APPDIR}/${rel}"
+  done < "${APPDIR}/etc/perl5lib.paths"
+  export PERL5LIB="${perl5lib}${PERL5LIB:+:${PERL5LIB}}"
+fi
+
 # NetBeans-based launcher reads jdkhome from etc/autopsy.conf (set to "jre")
 cd "${APPDIR}"
 

@@ -140,22 +140,151 @@ if [[ -n "${JNI_SO}" ]]; then
   fi
 fi
 
+# Host glibc and the loader stay on the target system. Everything else an
+# ELF needs is copied into usr/lib so the AppImage does not depend on distro
+# packages such as libjpeg.so.8 or libntfs-3g.so.89.
+is_host_runtime_lib() {
+  case "$1" in
+    libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*|linux-vdso.so.*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+bundle_elf_deps() {
+  local elf="$1"
+  local line dep base missing=0
+  require_cmd ldd
+  if ! ldd "${elf}" >/dev/null; then
+    echo "ERROR: ldd failed for ${elf}" >&2
+    exit 1
+  fi
+  while IFS= read -r line; do
+    if [[ "${line}" == *"not found"* ]]; then
+      echo "ERROR: ${elf} has an unresolved shared library: ${line}" >&2
+      missing=1
+      continue
+    fi
+    dep="$(awk '/=>/ {print $3}' <<<"${line}")"
+    [[ -n "${dep}" && -e "${dep}" ]] || continue
+    base="$(basename "${dep}")"
+    if is_host_runtime_lib "${base}"; then
+      continue
+    fi
+    cp -aL "${dep}" "${APPDIR}/usr/lib/"
+    log "Bundled ${base} for $(basename "${elf}")"
+  done < <(ldd "${elf}")
+  if [[ "${missing}" -ne 0 ]]; then
+    exit 1
+  fi
+}
+
+# DT_RPATH is searched for the binary and for libraries it loads, so a direct
+# ./usr/bin/photorec works even when AppRun has not set LD_LIBRARY_PATH.
+set_appdir_rpath() {
+  local elf="$1"
+  require_cmd patchelf
+  patchelf --set-rpath '$ORIGIN/../lib' "${elf}"
+  log "Set rpath on $(basename "${elf}") to \$ORIGIN/../lib"
+}
+
+assert_elf_libs_resolve() {
+  local elf="$1"
+  local unresolved
+  unresolved="$(env -u LD_LIBRARY_PATH ldd "${elf}" | awk '/not found/ {print}')"
+  if [[ -n "${unresolved}" ]]; then
+    echo "ERROR: ${elf} still has unresolved libraries after bundling:" >&2
+    echo "${unresolved}" >&2
+    exit 1
+  fi
+  log "$(basename "${elf}") shared libraries resolve from the AppDir"
+}
+
 # PhotoRec (testdisk) — Autopsy unix_setup expects it on PATH.
-if command -v photorec >/dev/null; then
-  cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
-  command -v testdisk >/dev/null && cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk" || true
-  log "Bundled photorec"
+if ! command -v photorec >/dev/null; then
+  echo "ERROR: photorec is required in the build image" >&2
+  exit 1
+fi
+cp -aL "$(command -v photorec)" "${APPDIR}/usr/bin/photorec"
+bundle_elf_deps "${APPDIR}/usr/bin/photorec"
+set_appdir_rpath "${APPDIR}/usr/bin/photorec"
+assert_elf_libs_resolve "${APPDIR}/usr/bin/photorec"
+log "Bundled photorec"
+if command -v testdisk >/dev/null; then
+  cp -aL "$(command -v testdisk)" "${APPDIR}/usr/bin/testdisk"
+  bundle_elf_deps "${APPDIR}/usr/bin/testdisk"
+  set_appdir_rpath "${APPDIR}/usr/bin/testdisk"
+  assert_elf_libs_resolve "${APPDIR}/usr/bin/testdisk"
+  log "Bundled testdisk"
 fi
 
-# Perl — Recent Activity / regripper (Flatpak PR 8014 bundles perl for the same reason).
-if command -v perl >/dev/null; then
-  cp -aL "$(command -v perl)" "${APPDIR}/usr/bin/perl"
-  for plib in /usr/lib/*/libperl.so* /usr/lib/libperl.so*; do
-    [[ -e "${plib}" ]] || continue
-    cp -aL "${plib}" "${APPDIR}/usr/lib/" 2>/dev/null || true
-  done
-  log "Bundled perl"
+# Perl — Recent Activity / RegRipper. Autopsy 4.23.1 launches /usr/bin/perl, so
+# the Recent Activity jar is patched to search PATH first. AppRun puts the
+# bundled interpreter ahead of the host PATH.
+if ! command -v perl >/dev/null; then
+  echo "ERROR: perl is required in the build image" >&2
+  exit 1
 fi
+mkdir -p "${APPDIR}/usr/lib/autopsy" "${APPDIR}/perl" "${APPDIR}/etc"
+cp -aL "$(command -v perl)" "${APPDIR}/usr/lib/autopsy/perl"
+bundle_elf_deps "${APPDIR}/usr/lib/autopsy/perl"
+require_cmd patchelf
+# The real interpreter lives in usr/lib/autopsy, beside the bundled libraries in usr/lib.
+patchelf --set-rpath '$ORIGIN/..' "${APPDIR}/usr/lib/autopsy/perl"
+log "Set rpath on bundled perl to \$ORIGIN/.."
+assert_elf_libs_resolve "${APPDIR}/usr/lib/autopsy/perl"
+
+# Copy every existing @INC directory so RegRipper can load core modules such as
+# Digest::MD5 and JSON::PP from the AppImage.
+perl_inc_index=0
+: > "${APPDIR}/etc/perl5lib.paths"
+while IFS= read -r inc; do
+  [[ -n "${inc}" && "${inc}" != "." && -d "${inc}" ]] || continue
+  perl_inc_index=$((perl_inc_index + 1))
+  dest="${APPDIR}/perl/${perl_inc_index}"
+  mkdir -p "${dest}"
+  cp -a "${inc}/." "${dest}/"
+  echo "perl/${perl_inc_index}" >> "${APPDIR}/etc/perl5lib.paths"
+  log "Bundled Perl modules from ${inc}"
+done < <(perl -e 'print join("\n", grep { $_ ne "." } @INC), "\n"')
+if [[ "${perl_inc_index}" -eq 0 ]]; then
+  echo "ERROR: perl reported no module directories to bundle" >&2
+  exit 1
+fi
+
+# XS modules are shared libraries too; copy their non-glibc deps.
+while IFS= read -r -d '' perl_so; do
+  bundle_elf_deps "${perl_so}"
+done < <(find "${APPDIR}/perl" -type f -name '*.so' -print0)
+
+cat > "${APPDIR}/usr/bin/perl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APPDIR="$(cd "${HERE}/../.." && pwd)"
+perl5lib=""
+if [[ -f "${APPDIR}/etc/perl5lib.paths" ]]; then
+  while IFS= read -r rel; do
+    [[ -n "${rel}" ]] || continue
+    perl5lib="${perl5lib:+${perl5lib}:}${APPDIR}/${rel}"
+  done < "${APPDIR}/etc/perl5lib.paths"
+fi
+export PERL5LIB="${perl5lib}${PERL5LIB:+:${PERL5LIB}}"
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+exec "${APPDIR}/usr/lib/autopsy/perl" "$@"
+EOF
+chmod +x "${APPDIR}/usr/bin/perl" "${APPDIR}/usr/lib/autopsy/perl"
+
+# Confirm the wrapper can load a module RegRipper needs.
+if ! "${APPDIR}/usr/bin/perl" -MDigest::MD5 -MJSON::PP -MGetopt::Long -e '1'; then
+  echo "ERROR: bundled perl cannot load RegRipper core modules" >&2
+  exit 1
+fi
+log "Bundled perl"
+
+# Point Recent Activity at PATH so the AppImage perl is used.
+bash "${SCRIPT_DIR}/patch-regripper-perl.sh"
 
 # Point autopsy.conf at the bundled JDK; Solr uses the same home.
 # NetBeans rewrites the X11 WM_CLASS only when java.desktop/sun.awt.X11 is
