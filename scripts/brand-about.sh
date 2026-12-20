@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Add the Linux AppImage About credit through a NetBeans branding bundle.
-# The original Core module jar is left unchanged. LBL_Copyright is extracted
-# from that jar, the credit line is inserted before the closing </div>, and
-# the branded properties are packed as modules/locale/org-sleuthkit-autopsy-core_autopsy.jar.
+# Add the Linux AppImage About credit by patching LBL_Copyright in the
+# unsigned Core module jar. The text is extracted from that jar, the credit
+# line is inserted before the closing </div>, and the updated properties are
+# written back. Autopsy's About window reads Bundle.properties from the Core
+# jar, so a separate branding override is not used.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,9 +22,7 @@ if [[ ! -f "${CORE_JAR}" ]]; then
   exit 1
 fi
 
-mkdir -p "$(dirname "${BRAND_JAR}")"
-
-log "Branding About window credit from ${CORE_JAR}"
+log "Patching About window credit in ${CORE_JAR}"
 python3 - "${CORE_JAR}" "${BRAND_JAR}" <<'PY'
 import hashlib
 import io
@@ -41,6 +40,10 @@ credit_html = (
     "www.andrealazzarotto.com</a>"
 )
 credit_marker = "Linux AppImage by: Andrea Lazzarotto"
+required_members = (
+    bundle_dir + "Bundle.properties",
+    bundle_dir + "Bundle.properties-MERGED",
+)
 
 
 def sha256(path: Path) -> str:
@@ -51,16 +54,13 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def branded_name(member: str) -> str | None:
-    prefix = bundle_dir + "Bundle"
-    if not member.startswith(prefix) or not member.endswith(".properties"):
-        return None
-    suffix = member[len(prefix) : -len(".properties")]
-    if suffix == "":
-        return bundle_dir + "Bundle_autopsy.properties"
-    if suffix.startswith("_") and suffix[1:] and "_" not in suffix[1:]:
-        return bundle_dir + "Bundle_autopsy" + suffix + ".properties"
-    return None
+def is_copyright_bundle(member: str) -> bool:
+    if not member.startswith(bundle_dir):
+        return False
+    name = member[len(bundle_dir) :]
+    return name == "Bundle.properties" or name == "Bundle.properties-MERGED" or (
+        name.startswith("Bundle_") and name.endswith(".properties")
+    )
 
 
 def logical_lines(text: str):
@@ -116,59 +116,76 @@ def insert_credit(value: str, member: str) -> str:
     return updated
 
 
-before = sha256(core_jar)
-branded_files: dict[str, str] = {}
+def patch_bundle(text: str, member: str) -> str | None:
+    raw_lines = text.splitlines(keepends=True)
+    found = False
+    for start, end, logical in logical_lines(text):
+        if property_key(logical) != "LBL_Copyright":
+            continue
+        found = True
+        updated = insert_credit(property_value(logical), member)
+        newline = "\n"
+        if raw_lines[end].endswith("\r\n"):
+            newline = "\r\n"
+        elif raw_lines[end].endswith("\r"):
+            newline = "\r"
+        raw_lines[start : end + 1] = ["LBL_Copyright=" + updated + newline]
+        break
+    if not found:
+        return None
+    patched = "".join(raw_lines)
+    if credit_marker not in patched or credit_href not in patched:
+        raise SystemExit(f"ERROR: {member} is missing the About credit after patching")
+    return patched
+
+
+before_names: list[str]
+with zipfile.ZipFile(core_jar) as zf:
+    before_names = zf.namelist()
+    missing = [name for name in required_members if name not in before_names]
+    if missing:
+        raise SystemExit(f"ERROR: {core_jar} is missing {', '.join(missing)}")
+
+    patched_members: dict[str, bytes] = {}
+    for member in before_names:
+        if not is_copyright_bundle(member):
+            continue
+        text = zf.read(member).decode("latin1")
+        patched = patch_bundle(text, member)
+        if patched is None:
+            continue
+        patched_members[member] = patched.encode("latin1")
+        print(f"Patched LBL_Copyright in {member}")
+
+    for member in required_members:
+        if member not in patched_members:
+            raise SystemExit(f"ERROR: {member} has no LBL_Copyright to patch")
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as out:
+        for info in zf.infolist():
+            data = patched_members.get(info.filename, zf.read(info.filename))
+            out.writestr(info, data)
+
+core_jar.write_bytes(buffer.getvalue())
+
+if brand_jar.exists():
+    brand_jar.unlink()
+    print(f"Removed unused branding override {brand_jar}")
 
 with zipfile.ZipFile(core_jar) as zf:
-    members = [
-        name
-        for name in zf.namelist()
-        if branded_name(name) is not None
-    ]
-    if bundle_dir + "Bundle.properties" not in members:
-        raise SystemExit(f"ERROR: {core_jar} is missing {bundle_dir}Bundle.properties")
-
-    for member in sorted(members):
+    after_names = zf.namelist()
+    if after_names != before_names:
+        raise SystemExit("ERROR: Core jar member list changed while patching About credit")
+    for member in patched_members:
         text = zf.read(member).decode("latin1")
-        found = None
-        for _start, _end, logical in logical_lines(text):
-            if property_key(logical) == "LBL_Copyright":
-                found = property_value(logical)
-                break
-        if found is None:
-            continue
-        updated = insert_credit(found, member)
-        out_name = branded_name(member)
-        branded_files[out_name] = (
-            "# Generated from "
-            + member
-            + " in org-sleuthkit-autopsy-core.jar\n"
-            + "LBL_Copyright="
-            + updated
-            + "\n"
-        )
-        print(f"Extracted LBL_Copyright from {member} -> {out_name}")
+        if credit_marker not in text or credit_href not in text or "</div>" not in text:
+            raise SystemExit(f"ERROR: {member} is missing the patched About credit")
+        if "org/sleuthkit/autopsy/corecomponents/AboutWindowPanel.class" not in after_names:
+            raise SystemExit("ERROR: Core jar lost AboutWindowPanel.class")
 
-if bundle_dir + "Bundle_autopsy.properties" not in branded_files:
-    raise SystemExit("ERROR: default Bundle.properties has no LBL_Copyright")
-
-buffer = io.BytesIO()
-with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as out:
-    for name, content in branded_files.items():
-        out.writestr(name, content.encode("latin1"))
-brand_jar.write_bytes(buffer.getvalue())
-
-after = sha256(core_jar)
-if after != before:
-    raise SystemExit("ERROR: org-sleuthkit-autopsy-core.jar changed during About branding")
-
-with zipfile.ZipFile(brand_jar) as zf:
-    packed = zf.read(bundle_dir + "Bundle_autopsy.properties").decode("latin1")
-if credit_href not in packed or credit_marker not in packed or "</div>" not in packed:
-    raise SystemExit(f"ERROR: {brand_jar} is missing the branded About credit")
-
-print(f"Wrote {brand_jar}")
-print("Core jar unchanged:", before)
+print(f"Patched {core_jar}")
+print("Core jar sha256:", sha256(core_jar))
 PY
 
-log "About window branding complete"
+log "About window credit patch complete"
