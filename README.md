@@ -48,6 +48,7 @@ scripts/install-deps.sh
 scripts/build-sleuthkit.sh    # aarch64 JNI packaging fix
 scripts/fetch-autopsy-zip.sh  # official release ZIP
 scripts/swap-libs.sh          # TSK jars + OpenJFX arch swap
+scripts/brand-about.sh        # About window AppImage credit
 scripts/strip-windows.sh
 scripts/bundle-runtime.sh     # Temurin 21 + .so deps
 scripts/package-appimage.sh
@@ -72,6 +73,7 @@ Scripts must not use `sudo` (container runs as root).
 ## Design notes
 
 - These builds start from the official Autopsy ZIP. Autopsy itself is not recompiled. Its modules are Java 17 bytecode and run on the bundled Java 21 runtime.
+- The About window adds a Linux AppImage credit by extracting `LBL_Copyright` from the official Core module jar and writing a branded `Bundle_autopsy.properties` override. The original Core jar stays unchanged.
 - Sleuth Kit is compiled from source for each architecture, including the JNI library Autopsy loads. The Java bindings are compiled with JDK 21.
 - Each AppImage bundles Temurin OpenJDK 21, so the host does not need a system Java install.
 - On arm64, the OpenJFX libraries from the ZIP are replaced with aarch64 natives, installed under the `javafx-*-17.0.14-ea2-linux.jar` names Autopsy loads.
