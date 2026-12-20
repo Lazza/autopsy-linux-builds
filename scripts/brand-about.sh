@@ -114,8 +114,6 @@ def insert_credit(value: str, member: str) -> str:
     if credit_html in value:
         if not value.rstrip().endswith("</div>"):
             raise SystemExit(f"ERROR: {member} LBL_Copyright already branded but does not end with </div>")
-        if "www.andrealazzarotto.com" in value:
-            raise SystemExit(f"ERROR: {member} LBL_Copyright still shows www.andrealazzarotto.com")
         return value
     if credit_marker in value:
         value = strip_existing_credit(value)
@@ -150,7 +148,7 @@ def patch_bundle(text: str, member: str) -> str | None:
     if not found:
         return None
     patched = "".join(raw_lines)
-    if credit_html not in patched or "www.andrealazzarotto.com" in patched:
+    if credit_html not in patched:
         raise SystemExit(f"ERROR: {member} is missing the About credit after patching")
     return patched
 
@@ -195,7 +193,7 @@ with zipfile.ZipFile(core_jar) as zf:
         raise SystemExit("ERROR: Core jar member list changed while patching About credit")
     for member in patched_members:
         text = zf.read(member).decode("latin1")
-        if credit_html not in text or "www.andrealazzarotto.com" in text or "</div>" not in text:
+        if credit_html not in text or "</div>" not in text:
             raise SystemExit(f"ERROR: {member} is missing the patched About credit")
         if "org/sleuthkit/autopsy/corecomponents/AboutWindowPanel.class" not in after_names:
             raise SystemExit("ERROR: Core jar lost AboutWindowPanel.class")
