@@ -1,7 +1,9 @@
-# autopsy-linux-builds
+Autopsy is an open-source digital forensics platform for analyzing disk images, file systems, and other evidence. It is built on The Sleuth Kit and is maintained by Sleuth Kit Labs.
 
-On-demand GitHub Actions workflows that build **Autopsy AppImages** for
-**amd64** and **arm64**, targeting glibc **2.35** (Ubuntu 22.04).
+This repository builds unofficial Linux AppImages of Autopsy for amd64 and arm64. Each AppImage is a single file you can download and run. The builds target glibc 2.35, so they run on Ubuntu 22.04 and other distributions with a compatible C library.
+
+> [!WARNING]
+> This is not an official Autopsy repository. These builds are maintained by [Andrea Lazzarotto](https://andrealazzarotto.com).
 
 ## Approach
 
@@ -67,11 +69,17 @@ Scripts must not use `sudo` (container runs as root).
 
 ## Design notes
 
-- Sleuth Kit Java bindings are compiled with JDK 21 (class major **65**).
-- Autopsy itself is **not** recompiled; modules in the ZIP are Java 17 and run on 21.
-- AppRun sets `SOLR_LOGS_DIR` and `SOLR_PID_DIR` under the user cache so Solr can start from a read-only AppImage.
-- Each AppImage carries `usr/share/licenses/*.md` with the component name,
-  version, SPDX license identifier, and a clickable upstream URL.
+- These builds start from the official Autopsy ZIP. Autopsy itself is not recompiled. Its modules are Java 17 bytecode and run on the bundled Java 21 runtime.
+- Sleuth Kit is compiled from source for each architecture, including the JNI library Autopsy loads. The Java bindings are compiled with JDK 21.
+- Each AppImage bundles Temurin OpenJDK 21, so the host does not need a system Java install.
+- On arm64, the OpenJFX libraries from the ZIP are replaced with aarch64 natives, installed under the `javafx-*-17.0.14-ea2-linux.jar` names Autopsy loads.
+- The 7-Zip binding used by Embedded File Extractor is replaced on both architectures with 7-Zip-JBinding 23.01-2.2. The official ZIP ships 9.20, which has no aarch64 native library. The replacement includes both Linux amd64 and Linux arm64 natives.
+- PhotoRec and TestDisk are shipped inside the AppImage, because Autopsy's Unix setup looks for PhotoRec on the path.
+- Perl and its library are shipped for the Recent Activity module, which uses RegRipper.
+- Native libraries needed by Sleuth Kit, including those for EWF, AFF, VMDK, and VHDI images, are bundled so the AppImage does not depend on the host packages.
+- Windows-only programs and libraries from the official ZIP are removed.
+- AppRun writes Solr logs and the Solr pid file under `~/.cache/autopsy/`, because the AppImage filesystem is read-only.
+- Each AppImage carries `usr/share/licenses/*.md` with the component name, version, SPDX license identifier, and a clickable upstream URL.
 
 ## License
 
