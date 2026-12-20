@@ -6,7 +6,7 @@
 # - Toolchain / fetch: build-essential, autotools, git, curl, wget, zip/unzip, patch, python3
 # - Java 21 + Ant: compile Sleuth Kit Java bindings (class major 65); ant-optional
 #   for Ant junit task; ca-certificates-java for /etc/ssl/certs/java/cacerts
-# - Sleuth Kit forensic -dev libs + testdisk (photorec)
+# - Sleuth Kit forensic -dev libs + testdisk (photorec) + patchelf for AppDir rpaths
 # - AppImage packaging tools
 #
 # Intentionally NOT installed: X11/GTK/Mesa/ALSA, full GStreamer, Autopsy source
@@ -59,6 +59,8 @@ apt-get install -y --no-install-recommends \
   zlib1g-dev \
   libsqlite3-dev \
   testdisk \
+  perl \
+  patchelf \
   libfuse2 \
   desktop-file-utils \
   librsvg2-bin \
