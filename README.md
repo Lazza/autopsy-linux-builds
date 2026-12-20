@@ -84,6 +84,7 @@ Scripts must not use `sudo` (container runs as root).
 - Native libraries needed by Sleuth Kit, including those for EWF, AFF, VMDK, and VHDI images, are bundled so the AppImage does not depend on the host packages.
 - Windows-only programs and libraries from the official ZIP are removed.
 - AppRun writes Solr logs and the Solr pid file under `~/.cache/autopsy/`, because the AppImage filesystem is read-only.
+- The AppImage uses the FlatLaf light theme.
 - Each AppImage carries `usr/share/licenses/*.md` with the component name, version, SPDX license identifier, and a clickable upstream URL.
 
 ## License
