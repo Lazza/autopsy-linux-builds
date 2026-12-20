@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Autopsy AppImage entrypoint (@AUTOPSY_VERSION@ / @ARCH@)
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export APPDIR="${HERE}"
+
+# Bundled JDK (Temurin). Autopsy + Solr share the same Java home.
+export JAVA_HOME="${APPDIR}/jre"
+export SOLR_JAVA_HOME="${APPDIR}/jre"
+# AppImage squashfs is read-only. Solr must not mkdir logs/pid under the install tree.
+export SOLR_LOGS_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy/solr-logs"
+export SOLR_PID_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/autopsy/solr-pid"
+mkdir -p "$SOLR_LOGS_DIR" "$SOLR_PID_DIR"
+export PATH="${APPDIR}/usr/bin:${JAVA_HOME}/bin:${PATH}"
+
+# Sleuth Kit / forensic shared libraries shipped beside the app
+if [[ -d "${APPDIR}/usr/lib" ]]; then
+  export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+fi
+
+# NetBeans-based launcher reads jdkhome from etc/autopsy.conf (set to "jre")
+cd "${APPDIR}"
+
+if [[ ! -x "${APPDIR}/bin/autopsy" ]]; then
+  echo "Autopsy launcher missing at ${APPDIR}/bin/autopsy" >&2
+  exit 1
+fi
+
+exec "${APPDIR}/bin/autopsy" "$@"

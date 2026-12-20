@@ -1,0 +1,52 @@
+From: Autopsy Linux Builds <noreply@local>
+Subject: [PATCH] Copy Linux JNI library into NATIVELIBS/aarch64/linux
+
+Upstream build-unix.xml only installs libtsk_jni.so under x86_64/amd64/i386
+NATIVELIBS paths. On aarch64 JVMs, LibraryUtils looks for
+NATIVELIBS/aarch64/linux/libtsk_jni.so, so ARM64 builds must place the
+library there as well.
+
+Also create the aarch64 NATIVELIBS directories in the Java bindings build.
+
+---
+ bindings/java/build-unix.xml | 4 ++++
+ bindings/java/build.xml      | 5 +++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/bindings/java/build-unix.xml b/bindings/java/build-unix.xml
+index 1111111..2222222 100644
+--- a/bindings/java/build-unix.xml
++++ b/bindings/java/build-unix.xml
+@@ -89,6 +89,10 @@
+ 		<copy file="${jni.so}" tofile="${amd64}/linux/libtsk_jni.so" overwrite="true"/>
+ 		<!-- x86 -->
+ 		<copy file="${jni.so}" tofile="${x86}/linux/libtsk_jni.so" overwrite="true"/>
++		<!-- aarch64 (os.arch on Linux ARM64 JVMs) -->
++		<mkdir dir="${aarch64}/linux"/>
++		<copy file="${jni.so}" tofile="${aarch64}/linux/libtsk_jni.so" overwrite="true"/>
+ 		<!-- i386 -->
+ 		<copy file="${jni.so}" tofile="${i386}/linux/libtsk_jni.so" overwrite="true"/>
+ 		<!-- i586 -->
+diff --git a/bindings/java/build.xml b/bindings/java/build.xml
+index 1111111..2222222 100644
+--- a/bindings/java/build.xml
++++ b/bindings/java/build.xml
+@@ -33,6 +33,7 @@
+ 	<property name="i386" location="${build}/NATIVELIBS/i386"/>
+ 	<property name="i586" location="${build}/NATIVELIBS/i586"/>
+ 	<property name="i686" location="${build}/NATIVELIBS/i686"/>
++	<property name="aarch64" location="${build}/NATIVELIBS/aarch64"/>
+ 
+ 	<!-- Only added win folders for now -->
+ 	<target name="init">
+@@ -64,6 +65,10 @@
+ 		<mkdir dir="${i686}"/>
+ 		<mkdir dir="${i686}/win"/>
+ 		<mkdir dir="${i686}/linux"/>
++		<mkdir dir="${aarch64}"/>
++		<mkdir dir="${aarch64}/win"/>
++		<mkdir dir="${aarch64}/mac"/>
++		<mkdir dir="${aarch64}/linux"/>
+ 	</target>
+ 
+ 	<!-- set classpath for dependencies-->

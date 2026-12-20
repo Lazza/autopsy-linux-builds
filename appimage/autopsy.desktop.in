@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Autopsy
+StartupWMClass=Autopsy @AUTOPSY_VERSION@
+GenericName=Digital Forensics Platform
+Comment=Open-source digital forensics platform (Autopsy @AUTOPSY_VERSION@)
+Exec=autopsy
+Icon=autopsy
+Type=Application
+Categories=Utility;Science;Security;
+Terminal=false
+StartupNotify=true
+MimeType=application/x-autopsy;
