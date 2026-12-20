@@ -7,6 +7,14 @@ This repository builds unofficial Linux AppImages of Autopsy for amd64 and arm64
 > [!WARNING]
 > This is not an official Autopsy repository. These builds are maintained by [Andrea Lazzarotto](https://andrealazzarotto.com).
 
+![Autopsy 4.23.1 with a case open on Geck.O.S. (Debian 13 arm64)](./.github/pictures/screenshot.png)
+
+_Autopsy 4.23.1 running from a single AppImage on Geck.O.S. (Debian 13 arm64). The open case uses a public sample disk image._
+
+## Downloads
+
+Prebuilt AppImages for amd64 and arm64 are on the [releases page](https://github.com/Lazza/autopsy-linux-builds/releases).
+
 ## Approach
 
 Compile **Sleuth Kit** from source, download the **official Autopsy ZIP**, swap
