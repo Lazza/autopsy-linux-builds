@@ -324,6 +324,12 @@ if [[ -x "${APPDIR}/usr/bin/testdisk" ]]; then
   assert_elf_libs_resolve "${APPDIR}/usr/bin/testdisk"
 fi
 
+# libstdc++.so.6 and libgcc_s.so.1 arrive from the libtsk_jni ldd walk and can
+# be copied again by later bundle_elf_deps walks. Delete them after every copy
+# so a later walk cannot put them back. The host C++ runtime stays in use.
+rm -f "${APPDIR}/usr/lib/libstdc++.so.6" "${APPDIR}/usr/lib/libgcc_s.so.1"
+log "Removed bundled libstdc++.so.6 and libgcc_s.so.1"
+
 cat > "${APPDIR}/usr/bin/perl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
