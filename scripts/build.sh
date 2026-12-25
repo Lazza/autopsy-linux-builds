@@ -51,6 +51,7 @@ rm -rf "${APPDIR}"
 mkdir -p "${APPDIR}"
 log "Copying Autopsy ZIP contents into AppDir"
 cp -a "${AUTOPSY_DIST}/." "${APPDIR}/"
+bash "${SCRIPT_DIR}/patch-autopsy-hidpi.sh"
 
 # Free multi-GB trees now that AppDir holds the zip + jars are installed.
 # Keep /usr/local installs (libtsk / JNI) and BUILD_ROOT/jars for swap-libs.

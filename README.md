@@ -55,6 +55,7 @@ scripts/build.sh              # shared entrypoint (amd64 + arm64)
 scripts/install-deps.sh
 scripts/build-sleuthkit.sh    # aarch64 JNI packaging fix
 scripts/fetch-autopsy-zip.sh  # official release ZIP
+scripts/patch-autopsy-hidpi.sh  # 192 DPI uiScale instead of GDK_SCALE
 scripts/swap-libs.sh          # TSK jars + OpenJFX arch swap
 scripts/brand-about.sh        # About window AppImage credit
 scripts/strip-windows.sh
