@@ -35,10 +35,12 @@ brand_jar = Path(sys.argv[2])
 bundle_dir = "org/sleuthkit/autopsy/corecomponents/"
 credit_href = "https://andrealazzarotto.com"
 credit_html = (
-    '<br><br> Linux AppImage by: Andrea Lazzarotto '
+    '<br> Linux AppImage by: Andrea Lazzarotto '
     '<a style\\="color: \\#1E2A60;" href\\="https://andrealazzarotto.com">'
     "https://andrealazzarotto.com</a>"
 )
+sponsored_break = "<br><br> Sponsored by:"
+sponsored_single = "<br> Sponsored by:"
 credit_marker = "Linux AppImage by: Andrea Lazzarotto"
 required_members = (
     bundle_dir + "Bundle.properties",
@@ -101,6 +103,8 @@ def property_value(logical: str) -> str:
 def strip_existing_credit(value: str) -> str:
     start = value.find("<br><br> " + credit_marker)
     if start < 0:
+        start = value.find("<br> " + credit_marker)
+    if start < 0:
         start = value.find(credit_marker)
     if start < 0:
         return value
@@ -111,7 +115,8 @@ def strip_existing_credit(value: str) -> str:
 
 
 def insert_credit(value: str, member: str) -> str:
-    if credit_html in value:
+    value = value.replace(sponsored_break, sponsored_single)
+    if credit_html in value and ("<br><br> " + credit_marker) not in value:
         if not value.rstrip().endswith("</div>"):
             raise SystemExit(f"ERROR: {member} LBL_Copyright already branded but does not end with </div>")
         return value
@@ -195,6 +200,10 @@ with zipfile.ZipFile(core_jar) as zf:
         text = zf.read(member).decode("latin1")
         if credit_html not in text or "</div>" not in text:
             raise SystemExit(f"ERROR: {member} is missing the patched About credit")
+        if "<br><br> " + credit_marker in text:
+            raise SystemExit(f"ERROR: {member} still uses a double break before the About credit")
+        if sponsored_break in text:
+            raise SystemExit(f"ERROR: {member} still uses a double break before Sponsored by")
         if "org/sleuthkit/autopsy/corecomponents/AboutWindowPanel.class" not in after_names:
             raise SystemExit("ERROR: Core jar lost AboutWindowPanel.class")
 
